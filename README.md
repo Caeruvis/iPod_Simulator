@@ -4,6 +4,13 @@
 
 ---
 
+## 界面预览
+
+<img width="1136" height="880" alt="截屏2026-02-01 23 04 28" src="https://github.com/user-attachments/assets/0479f7df-afac-4fca-83e1-f4cbd38e4a23" />
+<img width="1136" height="880" alt="截屏2026-02-01 23 23 49" src="https://github.com/user-attachments/assets/cbc87449-4731-404f-b72b-2ab71f7963ee" />
+
+---
+
 ## 操作说明
 
 **iPod Classic**: https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1195_ipod_classic_160gb_user_guide.pdf 
@@ -56,5 +63,5 @@
 
 ## License
 
-MIT License © 2026
+MIT License © 2025
 

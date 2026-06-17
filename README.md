@@ -63,5 +63,4 @@
 
 ## License
 
-MIT License © 2025
-
+MIT License © 2025 Caerulues

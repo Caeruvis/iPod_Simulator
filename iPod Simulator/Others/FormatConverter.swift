@@ -14,7 +14,7 @@ struct FormatConverter: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("批量 FLAC → Apple Lossless 转换")
+            Text("FLAC to Apple Lossless")
                 .font(.title2)
                 .bold()
 

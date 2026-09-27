@@ -54,14 +54,23 @@ struct PictureView: View {
         }
         .onAppear {
             menuController.menuCase.pictureItems = loadPicturesFromBundle()
+            menuController.menuCase.isPictureOpen = false
             
             // 绑定中间按钮回调
             menuController.onTapAction = { selectedIndex in
                 if selectedImage == nil {
                     openPicture(at: selectedIndex)
-                } else {
-                    // 可以在大图状态实现其他功能
                 }
+            }
+        }
+        .onChange(of: menuController.menuCase.isPictureOpen) { _, isOpen in
+            if !isOpen {
+                selectedImage = nil
+            }
+        }
+        .onChange(of: menuController.serial.selectedIndex) { _, selectedIndex in
+            if menuController.menuCase.isPictureOpen {
+                openPicture(at: selectedIndex)
             }
         }
     }
@@ -82,6 +91,7 @@ struct PictureView: View {
         let url = menuController.menuCase.pictureItems[index]
         if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
             selectedImage = image
+            menuController.menuCase.isPictureOpen = true
         }
     }
     
@@ -89,6 +99,7 @@ struct PictureView: View {
     func handleMenuButton() {
         if selectedImage != nil {
             selectedImage = nil
+            menuController.menuCase.isPictureOpen = false
         }
     }
 }

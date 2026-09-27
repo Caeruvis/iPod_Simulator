@@ -14,33 +14,37 @@ struct Allsongs: View{
     @EnvironmentObject var menuController: MenuController
     
     var body: some View {
-        VStack(alignment: .leading) {
+        ScrollViewReader { proxy in
             ScrollView {
-                ForEach(Array(vm.songs.enumerated()), id: \.offset) { index, song in
-                    SongRowView(
-                        song: song,
-                        isSelected: index == serial.selectedIndex
-                    ) {
-                        vm.currentIndex = index
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(vm.songs.enumerated()), id: \.offset) { index, song in
+                        SongRowView(
+                            song: song,
+                            isSelected: index == serial.selectedIndex
+                        ) {
+                            serial.selectedIndex = index
+                        }
+                        .id(index)
                     }
                 }
             }
-            .frame(height: 200)
+            .scrollIndicators(.hidden)
+            .onChange(of: serial.selectedIndex) { _, selectedIndex in
+                withAnimation(.linear(duration: 0.1)) {
+                    proxy.scrollTo(selectedIndex, anchor: .center)
+                }
+            }
         }
         .onAppear {
-            if !vm.songs.isEmpty {
-                vm.currentIndex = 0
-            }
-            
             serial.selectedIndex = 0
-            
+
             menuController.onTapAction = { selectedIndex in
-                vm.playPause()
-                menuCase.menuState = .nowPlaying
+                guard vm.songs.indices.contains(selectedIndex) else { return }
+                vm.playSong(at: selectedIndex)
+                menuCase.navigate(to: .nowPlaying)
             }
         }
-        .frame(width: 288, height: 200)
-        
+        .frame(width: 288, height: 192)
     }
 }
 

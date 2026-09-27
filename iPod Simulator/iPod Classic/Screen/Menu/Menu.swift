@@ -17,102 +17,157 @@ struct MainMenuView: View {
     @EnvironmentObject var menuController: MenuController
     @StateObject var monitor = BatteryMonitor()
     @StateObject private var batteryMonitor = BatteryMonitor()
+    @State private var splitMenuSettled = true
     
     var body: some View {
         ZStack {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color(.black))
-                    .frame(width: 294.4, height: 220.8)
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(Color(.white))
-                    .frame(width: 288, height: 216)
-            }
-            ZStack {
-                HStack(spacing: 0) {
-                    switch menuCase.menuState {
-                    case .root, .music, .random:
-                        if menuCase.menuState == .root {
-                            VStack(alignment: .leading, spacing: 0) {
-                                TopBarView(currentMenuTitle: currentMenuTitle)
-                                    .frame(width: 144)
-                                    .environmentObject(vm)
-                                
-                                menuList(items: menuCase.rootItems)
-                                    .frame(width: 144)
-                                    .frame(maxHeight: .infinity, alignment: .top)
-                            }
-                        } else if menuCase.menuState == .music {
-                            VStack(alignment: .leading, spacing: 0) {
-                                TopBarView(currentMenuTitle: currentMenuTitle)
-                                    .frame(width: 144)
-                                    .environmentObject(vm)
-                                
-                                menuList(items: menuCase.musicItems)
-                                    .frame(width: 144)
-                                    .frame(maxHeight: .infinity, alignment: .top)
-                            }
-                        } else if menuCase.menuState == .random {
-                            VStack(alignment: .leading, spacing: 0) {
-                                TopBarView(currentMenuTitle: currentMenuTitle)
-                                    .frame(width: 144)
-                                    .environmentObject(vm)
-                                
-                                menuList(items: menuCase.randomItems)
-                                    .frame(width: 144)
-                                    .frame(maxHeight: .infinity, alignment: .top)
-                            }
-                        }
-                        RandomCoverView()
-                            .frame(width: 144, height: 216, alignment: .center)
-                            .environmentObject(vm)
-                    case .songs:
-                        VStack(spacing: 0) {
-                            Spacer()
-                            
-                            TopBarView(currentMenuTitle: currentMenuTitle)                            
-                            Allsongs()
-                        }
-                    case .nowPlaying:
-                        VStack(spacing: 0) {
-                            TopBarView(currentMenuTitle: currentMenuTitle)
-                            
-                            MusicPlaying(vm: vm)
-                            
-                            Spacer()
-                        }
-                    case .video:
-                        VStack(spacing: 0) {
-                            TopBarView(currentMenuTitle: currentMenuTitle)
-                            
-                            VideoView()
-                            
-                            Spacer()
-                        }
-                    case .picture:
-                        VStack(spacing: 0) {
-                            TopBarView(currentMenuTitle: currentMenuTitle)
-                            
-                            PictureView()
-                            
-                            Spacer()
-                        }
-                    case .coverflow:
-                        VStack(spacing: 0) {
-                            TopBarView(currentMenuTitle: currentMenuTitle)
-                            
-                            Spacer()
-                            
-                            CoverFlowEffect()
-                                .environmentObject(menuController)
-                            
-                            Spacer()
-                        }
-                    }
-                }
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white)
                 .frame(width: 288, height: 216)
-                .clipShape(RoundedRectangle(cornerRadius: 1))
+
+            currentPage
+
+            if let letter = menuCase.fastScrollLetter {
+                Text(letter)
+                    .font(.custom("MyriadPro-Regular", size: 54))
+                    .foregroundStyle(.white)
+                    .frame(width: 92, height: 92)
+                    .background(Color.black.opacity(0.72))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .transition(.opacity)
+                    .zIndex(2_000)
             }
+        }
+        .frame(width: 288, height: 216)
+        .clipShape(RoundedRectangle(cornerRadius: 1))
+        .onChange(of: menuCase.menuState) { _, newState in
+            guard newState == .music, menuCase.isMergingFromCoverFlow else { return }
+            splitMenuSettled = false
+            DispatchQueue.main.async {
+                withAnimation(ClassicMotion.menuTransition) {
+                    splitMenuSettled = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var currentPage: some View {
+        switch menuCase.menuState {
+        case .root, .music, .random:
+            splitMenuPage(items: currentSplitMenuItems, preview: currentSplitPreviewKind)
+        case .songs:
+            VStack(spacing: 0) {
+                TopBarView(currentMenuTitle: currentMenuTitle)
+                Allsongs()
+            }
+        case .nowPlaying:
+            VStack(spacing: 0) {
+                TopBarView(currentMenuTitle: currentMenuTitle)
+                MusicPlaying(vm: vm)
+            }
+        case .video:
+            VideoView()
+        case .picture:
+            VStack(spacing: 0) {
+                TopBarView(currentMenuTitle: currentMenuTitle)
+                PictureView()
+            }
+        case .coverflow:
+            VStack(spacing: 0) {
+                TopBarView(currentMenuTitle: currentMenuTitle)
+                CoverFlowEffect()
+                    .environmentObject(menuController)
+            }
+        }
+    }
+
+    private func splitMenuPage(items: [String], preview: ClassicPreviewKind) -> some View {
+        HStack(spacing: 0) {
+            ZStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    TopBarView(currentMenuTitle: currentMenuTitle)
+                        .frame(width: 144)
+
+                    menuList(items: items)
+                        .frame(width: 144)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .frame(width: 144, height: 216)
+                .background(Color.white)
+                .id(menuCase.menuState)
+                .transition(splitMenuTransition)
+            }
+            .frame(width: 144, height: 216)
+            .clipped()
+            .zIndex(1)
+            .offset(x: menuCase.isMergingFromCoverFlow && !splitMenuSettled ? -144 : 0)
+
+            RandomCoverView(kind: preview)
+                .frame(width: 144, height: 216)
+                .offset(x: menuCase.isMergingFromCoverFlow && !splitMenuSettled ? 144 : 0)
+        }
+        .frame(width: 288, height: 216)
+        .overlay(alignment: .topLeading) {
+            LinearGradient(
+                colors: [.black.opacity(0.22), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 4, height: 192)
+            .offset(x: 144, y: 24)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var rootPreviewKind: ClassicPreviewKind {
+        switch serial.selectedIndex {
+        case 0: return .music
+        case 1: return .video
+        case 2: return .photos
+        case 3: return .shuffle
+        default: return .nowPlaying
+        }
+    }
+
+    private var currentSplitMenuItems: [String] {
+        switch menuCase.menuState {
+        case .root:
+            return menuCase.rootItems
+        case .music:
+            return menuCase.musicItems
+        case .random:
+            return menuCase.randomItems
+        default:
+            return []
+        }
+    }
+
+    private var currentSplitPreviewKind: ClassicPreviewKind {
+        switch menuCase.menuState {
+        case .root:
+            return rootPreviewKind
+        case .music:
+            return .music
+        case .random:
+            return .shuffle
+        default:
+            return .nowPlaying
+        }
+    }
+
+    private var splitMenuTransition: AnyTransition {
+        switch menuCase.navigationDirection {
+        case .forward:
+            return .asymmetric(
+                insertion: .move(edge: .trailing),
+                removal: .move(edge: .leading)
+            )
+        case .backward:
+            return .asymmetric(
+                insertion: .move(edge: .leading),
+                removal: .move(edge: .trailing)
+            )
         }
     }
     
@@ -194,7 +249,7 @@ struct MainMenuView: View {
     
     var currentMenuTitle: String {
         switch menuCase.menuState {
-        case .root: return "iPhone"
+        case .root: return "iPod"
         case .music: return "音乐"
         case .songs: return "歌曲"
         case .nowPlaying: return "正在播放"
@@ -208,17 +263,21 @@ struct MainMenuView: View {
     func handleTap(index: Int) {
         if menuCase.menuState == .root {
             switch index {
-            case 0: menuCase.menuState = .music
-            case 1: menuCase.menuState = .video
-            case 2: menuCase.menuState = .picture
-            case 3: menuCase.menuState = .random
-            case 4: menuCase.menuState = .nowPlaying
+            case 0: menuCase.navigate(to: .music)
+            case 1: menuCase.navigate(to: .video)
+            case 2: menuCase.navigate(to: .picture)
+            case 3: menuCase.navigate(to: .random)
+            case 4: menuCase.navigate(to: .nowPlaying)
             default: break
             }
         } else if menuCase.menuState == .music {
             switch index {
-            case 0: menuCase.menuState = .coverflow
-            case 1: menuCase.menuState = .songs
+            case 0:
+                menuCase.selectedIndex = 0
+                menuCase.coverFlowSongIndex = 0
+                menuCase.isCoverFlowAlbumOpen = false
+                menuCase.navigate(to: .coverflow)
+            case 1: menuCase.navigate(to: .songs)
             default: break
             }
         } else if menuCase.menuState == .random {
@@ -237,4 +296,3 @@ struct MainMenuView: View {
     ContentView()
         .environmentObject(vm)
 }
-

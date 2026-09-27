@@ -6,107 +6,128 @@
 //
 
 import SwiftUI
+import Combine
+
+enum ClassicPreviewKind: Equatable {
+    case music
+    case video
+    case photos
+    case shuffle
+    case nowPlaying
+}
 
 struct RandomCoverView: View {
     @EnvironmentObject var vm: MusicPlayerViewModel
-    @State private var currentIndex: Int = 0
-    @State private var offset = CGSize.zero
-    @State private var timer: Timer?
-    
-    @State private var velocity = CGSize.zero
-    
+
+    let kind: ClassicPreviewKind
+
+    @State private var currentIndex = 0
+    @State private var motionPhase = false
+
+    private let previewTimer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
+
+    private var previewImages: [UIImage] {
+        switch kind {
+        case .music:
+            return vm.albums.compactMap(\.artwork)
+        case .shuffle:
+            return vm.songs.compactMap(\.artwork)
+        case .nowPlaying:
+            guard !vm.songs.isEmpty else { return [] }
+            return vm.currentSong.artwork.map { [$0] } ?? []
+        case .photos:
+            return loadPicturePreviews()
+        case .video:
+            return []
+        }
+    }
+
     var body: some View {
-        if vm.songs.isEmpty {
-        } else {
-            GeometryReader { geo in
-                if let artwork = vm.songs.indices.contains(currentIndex) ? vm.songs[currentIndex].artwork : nil {
-                    Image(uiImage: artwork)
+        GeometryReader { proxy in
+            let images = previewImages
+
+            ZStack {
+                Color(white: 0.9)
+
+                if images.isEmpty {
+                    emptyPreview
+                } else {
+                    Image(uiImage: images[currentIndex.clamped(to: 0...images.count - 1)])
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 216, height: 216)
-                        .clipped()
-                        .offset(offset)
-                        .offset(x: -35)
-                        .onAppear {
-                            startTimer(containerSize: geo.size)
-                            nextRandomCover()
-                        }
-                        .onDisappear {
-                            timer?.invalidate()
-                            timer = nil
-                        }
-                } else {
-                    Rectangle()
-                        .fill(.silver)
-                    
-                    Image(systemName: "music.note")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 60, height: 60)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .foregroundColor(.white)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .scaleEffect(motionPhase ? 1.13 : 1.04)
+                        .offset(x: motionPhase ? 5 : -5, y: motionPhase ? -3 : 3)
+                        .id(currentIndex)
+                        .transition(.opacity)
+                        .animation(.linear(duration: 4), value: motionPhase)
+                        .animation(.easeInOut(duration: 0.55), value: currentIndex)
                 }
             }
-            .mask(
-                Rectangle()
-                    .frame(width: 144, height: 216)
-            )
+            .clipped()
+        }
+        .onAppear {
+            currentIndex = 0
+            motionPhase = true
+        }
+        .onChange(of: kind) { _, _ in
+            currentIndex = 0
+            motionPhase = false
+            withAnimation(.linear(duration: 4)) {
+                motionPhase = true
+            }
+        }
+        .onReceive(previewTimer) { _ in
+            let imageCount = previewImages.count
+            guard imageCount > 0 else { return }
+
+            if imageCount > 1 {
+                withAnimation(.easeInOut(duration: 0.55)) {
+                    currentIndex = (currentIndex + 1) % imageCount
+                }
+            }
+            motionPhase.toggle()
         }
     }
-    
-    func nextRandomCover() {
-        if !vm.songs.isEmpty {
-            currentIndex = Int.random(in: 0..<vm.songs.count)
-            
-            let velocityRange = Int.random(in: -5..<5)
-            velocity = CGSize(width: velocityRange, height: 0)
-            offset = .zero
+
+    @ViewBuilder
+    private var emptyPreview: some View {
+        VStack(spacing: 8) {
+            Image(systemName: placeholderIcon)
+                .font(.system(size: 44, weight: .light))
+            Text(placeholderTitle)
+                .font(.custom("MyriadPro-Regular", size: 12))
+        }
+        .foregroundStyle(Color(white: 0.42))
+    }
+
+    private var placeholderIcon: String {
+        switch kind {
+        case .music, .shuffle, .nowPlaying: return "music.note"
+        case .video: return "film"
+        case .photos: return "photo"
         }
     }
-    
-    func startTimer(containerSize: CGSize) {
-        timer?.invalidate()
-        
-        var timeSinceLastSwitch: TimeInterval = 0
-        let switchInterval: TimeInterval = 2.5
-        
-        timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
-            timeSinceLastSwitch += 0.02
-            if timeSinceLastSwitch >= switchInterval {
-                timeSinceLastSwitch = 0
-                nextRandomCover()
-            }
 
-            let delta = CGSize(width: velocity.width * 0.02, height: velocity.height * 0.02)
-            var newOffset = CGSize(width: offset.width + delta.width, height: offset.height + delta.height)
-
-            let maxX = (containerSize.width - 0) / 2
-            let maxY = (containerSize.height - 0) / 2
-
-            if newOffset.width > maxX {
-                newOffset.width = maxX
-                velocity.width = -velocity.width
-            } else if newOffset.width < -maxX {
-                newOffset.width = -maxX
-                velocity.width = -velocity.width
-            }
-
-            if newOffset.height > maxY {
-                newOffset.height = maxY
-                velocity.height = -velocity.height
-            } else if newOffset.height < -maxY {
-                newOffset.height = -maxY
-                velocity.height = -velocity.height
-            }
-
-            offset = newOffset
+    private var placeholderTitle: String {
+        switch kind {
+        case .music: return "音乐"
+        case .video: return "视频"
+        case .photos: return "照片"
+        case .shuffle: return "随机播放"
+        case .nowPlaying: return "正在播放"
         }
+    }
+
+    private func loadPicturePreviews() -> [UIImage] {
+        ["jpg", "jpeg", "png", "heic", "heif"]
+            .flatMap { Bundle.main.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
+            .compactMap { UIImage(contentsOfFile: $0.path) }
     }
 }
 
 #Preview {
-    let vm = MusicPlayerViewModel()
-    
-    ContentView()
-        .environmentObject(vm)
+    RandomCoverView(kind: .music)
+        .frame(width: 144, height: 216)
+        .environmentObject(MusicPlayerViewModel())
 }

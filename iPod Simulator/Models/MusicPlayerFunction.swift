@@ -95,6 +95,21 @@ struct Song: Identifiable {
     }
 }
 
+// MARK: - Album Model
+
+struct AlbumGroup: Identifiable {
+    let id = UUID()
+    let name: String
+    let artist: String
+    let artwork: UIImage?
+    let songIndices: [Int]
+}
+
+private struct AlbumGroupKey: Hashable {
+    let name: String
+    let artworkData: Data?
+}
+
 // MARK: - Music Player ViewModel
 
 class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
@@ -115,6 +130,7 @@ class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var currentVolume: Float = 1.0
     @Published var isSpeechActive = false
     @Published var composers: [String] = []
+    @Published private(set) var albums: [AlbumGroup] = []
     var isDuckedBySpeech: Bool = false
 
     // MARK: - Player & Timer
@@ -195,6 +211,7 @@ class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
             let loaded = await Song.loadAllSongs()
             await MainActor.run {
                 self.songs = loaded
+                self.generateAlbums()
                 self.loadCurrentSong()
                 self.generateComposersList()
             }
@@ -205,6 +222,50 @@ class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let allArtists = songs.map { $0.artist }
         let uniqueArtists = Set(allArtists)
         composers = Array(uniqueArtists).sorted()
+    }
+
+    private func generateAlbums() {
+        var albumIndicesByKey: [AlbumGroupKey: Int] = [:]
+        var albumNames: [String] = []
+        var albumArtworks: [UIImage?] = []
+        var groupedSongIndices: [[Int]] = []
+
+        for (songIndex, song) in songs.enumerated() {
+            let trimmedName = song.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            let albumName = trimmedName.isEmpty ? "未知专辑" : trimmedName
+            let key = AlbumGroupKey(name: albumName, artworkData: song.artwork?.pngData())
+
+            if let albumIndex = albumIndicesByKey[key] {
+                groupedSongIndices[albumIndex].append(songIndex)
+            } else {
+                albumIndicesByKey[key] = groupedSongIndices.count
+                albumNames.append(albumName)
+                albumArtworks.append(song.artwork)
+                groupedSongIndices.append([songIndex])
+            }
+        }
+
+        albums = groupedSongIndices.indices.map { index in
+            let artists = groupedSongIndices[index].reduce(into: [String]()) { result, songIndex in
+                let artist = songs[songIndex].artist
+                if !result.contains(artist) {
+                    result.append(artist)
+                }
+            }
+
+            return AlbumGroup(
+                name: albumNames[index],
+                artist: artists.count == 1 ? artists[0] : "多位艺术家",
+                artwork: albumArtworks[index],
+                songIndices: groupedSongIndices[index]
+            )
+        }.sorted { lhs, rhs in
+            let artistOrder = lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
+            if artistOrder == .orderedSame {
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+            return artistOrder == .orderedAscending
+        }
     }
 
     // MARK: - Current Song
@@ -237,6 +298,14 @@ class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     // MARK: - Playback Controls
+    func playSong(at index: Int) {
+        guard songs.indices.contains(index) else { return }
+        currentSongIndex = index
+        currentIndex = index
+        loadCurrentSong()
+        playFromBeginning()
+    }
+
     func playPause() {
         guard let player = player else { return }
         if player.isPlaying {

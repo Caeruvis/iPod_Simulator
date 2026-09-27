@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var selectedDevice: String? = "iPod Shuffle"
+    @State private var selectedDevice: String? = "iPod Classic"
     @StateObject private var vm = MusicPlayerViewModel()
     @StateObject var menuCase = MenuCase()
     @State private var showSettings = false
@@ -57,7 +57,7 @@ struct ContentView: View {
                 SettingsView(selectedDevice: $selectedDevice)
                     .frame(width: 250)
                     .frame(maxHeight: .infinity)
-                    .background(Color.white)
+                    .background(.dynamicBgdWhite)
                     .transition(.move(edge: .trailing))
                     .zIndex(1)
             }
@@ -78,7 +78,7 @@ struct SettingsView: View {
         VStack(alignment: .leading) {
             Text("设置")
                 .font(.title)
-                .foregroundStyle(.button)
+                .foregroundStyle(.dynamicTextBlack)
                 .padding()
             Divider()
             
@@ -98,7 +98,7 @@ struct SingleSelectPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
-                .foregroundStyle(.button)
+                .foregroundStyle(.dynamicTextBlack)
             
             ForEach(options, id: \.self) { option in
                 Button(action: {
@@ -108,7 +108,7 @@ struct SingleSelectPicker: View {
                         Image(systemName: selectedOption == option ? "largecircle.fill.circle" : "circle")
                             .foregroundColor(.blue)
                         Text(option)
-                            .foregroundStyle(.button)
+                            .foregroundStyle(.dynamicTextBlack)
                         Spacer()
                     }
                     .padding(.vertical, 4)

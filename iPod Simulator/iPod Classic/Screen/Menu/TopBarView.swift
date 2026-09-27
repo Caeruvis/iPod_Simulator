@@ -67,7 +67,10 @@ struct BatteryIcon: View {
 //    var level: CGFloat = 0.96
     
     var body: some View {
-        ZStack(alignment: .center) {
+        TimelineView(.periodic(from: .now, by: 0.45)) { context in
+            let displayedLevel = animatedLevel(at: context.date)
+
+            ZStack(alignment: .center) {
             Rectangle()
                 .fill(.gray)
                 .frame(width: 28, height: 17)
@@ -108,7 +111,7 @@ struct BatteryIcon: View {
                 .offset(x: 14)
             
             GeometryReader { geo in
-                let width = max(0, geo.size.width * level)
+                let width = geo.size.width * displayedLevel
                 
                 ZStack(alignment: .bottomLeading) {
                     Rectangle()
@@ -151,7 +154,6 @@ struct BatteryIcon: View {
                         .frame(width: width * 1.0769 - 27 >= 0 ? width * 1.0769 - 26.4 : 0, height: 9)
                         .offset(x: 26, y: -3)
                 }
-                .animation(.easeInOut(duration: 0.3), value: level)
             }
             .frame(width: 26, height: 15)
             
@@ -160,8 +162,6 @@ struct BatteryIcon: View {
                     .resizable()
                     .foregroundColor(.white)
                     .frame(width: 13, height: 8)
-                    .transition(.opacity)
-                    .animation(.easeInOut, value: monitor.batteryState == .charging)
             }
             
             if monitor.batteryState == .full {
@@ -170,12 +170,22 @@ struct BatteryIcon: View {
                         .resizable()
                         .foregroundColor(.black.opacity(0.8))
                         .frame(width: 13, height: 8)
-                        .transition(.opacity)
-                        .animation(.easeInOut, value: monitor.batteryState == .full)
                 }
+            }
             }
         }
         .frame(width: 28, height: 15)
+    }
+
+    private func animatedLevel(at date: Date) -> CGFloat {
+        let baseLevel = level < 0 ? 0.6 : level.clamped(to: 0...1)
+        guard monitor.batteryState == .charging, baseLevel < 1 else {
+            return baseLevel
+        }
+
+        let step = Int(date.timeIntervalSinceReferenceDate / 0.45) % 5
+        let phase = CGFloat(step) / 4
+        return baseLevel + (1 - baseLevel) * phase
     }
 }
 

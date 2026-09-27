@@ -35,6 +35,7 @@ struct ClickWheel: View {
         } else {
             ZStack {
                 GeometryReader { geometry in
+                    //TOFIX: 旋转时偶尔会有跳动，可能是因为角度计算不够精确导致的，可以尝试增加一个平滑过渡来减少跳动感
                     Circle()
                         .frame(width: geometry.size.width, height: geometry.size.width)
                         .foregroundColor(Color.white)
@@ -69,9 +70,9 @@ struct ClickWheel: View {
                             }
                         )
                 }
-                .frame(width: 250, height: 250)
+                .frame(width: 230, height: 230)
                 .shadow(color: .gray, radius: 1)
-                
+
                 Circle()
                     .fill(Color(.silver))
                     .frame(width: 90, height: 90)

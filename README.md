@@ -30,8 +30,7 @@
 
 * Simulator 接入Apple Music API
 * Classic 进入和返回动画
-* Classic Cover Flow 动画
-* Classic Cover Flow 动画
+- [x] Classic Cover Flow 动画
 * Classic 音乐菜单下补完
 * Classic 正在播放界面中心按钮功能补完
 * Classic 正在播放界面滚轮功能补完

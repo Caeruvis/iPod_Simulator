@@ -9,61 +9,70 @@ import Foundation
 import UIKit
 
 class BatteryMonitor: ObservableObject {
-    @Published var batteryLevel: Float = UIDevice.current.batteryLevel
-    @Published var batteryState: UIDevice.BatteryState = UIDevice.current.batteryState
-    @Published var isLowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+	@Published var battery_level: Float = UIDevice.current.batteryLevel
+	@Published var battery_state: UIDevice.BatteryState = UIDevice.current
+		.batteryState
+	@Published var is_low_power_mode: Bool = ProcessInfo.processInfo
+		.isLowPowerModeEnabled
 
-    private var lowPowerModeObserver: NSObjectProtocol?
+	private var low_power_mode_observer: NSObjectProtocol?
 
-    var isCharging: Bool {
-        batteryState == .charging || batteryState == .full
-    }
+	var is_charging: Bool {
+		battery_state == .charging || battery_state == .full
+	}
 
-    init() {
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(batteryStateDidChange),
-            name: UIDevice.batteryStateDidChangeNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(powerStateChanged),
-            name: Notification.Name.NSProcessInfoPowerStateDidChange,
-            object: nil)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(batteryLevelDidChange),
-            name: UIDevice.batteryLevelDidChangeNotification,
-            object: nil
-        )
-    }
-    
-    @objc private func batteryLevelDidChange() {
-        DispatchQueue.main.async {
-            self.objectWillChange.send()
-            self.batteryLevel = UIDevice.current.batteryLevel
-        }
-    }
+	init()
+	{
+		UIDevice.current.isBatteryMonitoringEnabled = true
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(battery_state_did_change),
+			name: UIDevice.batteryStateDidChangeNotification,
+			object: nil
+		)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(power_state_changed),
+			name: Notification.Name
+				.NSProcessInfoPowerStateDidChange,
+			object: nil)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(battery_level_did_change),
+			name: UIDevice.batteryLevelDidChangeNotification,
+			object: nil
+		)
+	}
 
-    @objc private func batteryStateDidChange() {
-        DispatchQueue.main.async {
-            self.batteryState = UIDevice.current.batteryState
-            self.objectWillChange.send()
-        }
-    }
-    
-    @objc private func powerStateChanged() {
-        DispatchQueue.main.async {
-            self.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
-    }
+	@objc private func battery_level_did_change()
+	{
+		DispatchQueue.main.async {
+			self.objectWillChange.send()
+			self.battery_level = UIDevice.current.batteryLevel
+		}
+	}
 
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-        if let obs = lowPowerModeObserver {
-            NotificationCenter.default.removeObserver(obs)
-        }
-    }
+	@objc private func battery_state_did_change()
+	{
+		DispatchQueue.main.async {
+			self.battery_state = UIDevice.current.batteryState
+			self.objectWillChange.send()
+		}
+	}
+
+	@objc private func power_state_changed()
+	{
+		DispatchQueue.main.async {
+			self.is_low_power_mode =
+				ProcessInfo.processInfo.isLowPowerModeEnabled
+		}
+	}
+
+	deinit
+	{
+		NotificationCenter.default.removeObserver(self)
+		if let obs = low_power_mode_observer {
+			NotificationCenter.default.removeObserver(obs)
+		}
+	}
 }

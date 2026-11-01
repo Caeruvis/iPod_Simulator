@@ -10,46 +10,55 @@ import MediaPlayer
 import UIKit
 
 class VolumeController {
-    private let volumeView = MPVolumeView(frame: .zero)
-    private var volumeSlider: UISlider? {
-        volumeView.subviews.first(where: { $0 is UISlider }) as? UISlider
-    }
+	private let volume_view = MPVolumeView(frame: .zero)
+	private var volume_slider: UISlider? {
+		volume_view.subviews.first(where: { $0 is UISlider })
+			as? UISlider
+	}
 
-    init() {
-        volumeView.isHidden = true
-        attachVolumeView()
-    }
+	init()
+	{
+		volume_view.isHidden = true
+		attach_volume_view()
+	}
 
-    private func attachVolumeView() {
-        DispatchQueue.main.async {
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let window = windowScene.windows.first else {
-                print("Failed to add MPVolumeView")
-                return
-            }
-            
-            if !self.volumeView.isDescendant(of: window) {
-                window.addSubview(self.volumeView)
-            }
-        }
-    }
+	private func attach_volume_view()
+	{
+		DispatchQueue.main.async {
+			guard
+				let window_scene = UIApplication.shared
+					.connectedScenes.first
+					as? UIWindowScene,
+				let window = window_scene.windows.first
+			else {
+				print("Failed to add MPVolumeView")
+				return
+			}
 
-    func increaseVolume(by step: Float = 0.05) {
-        adjustVolume(by: step)
-    }
+			if !self.volume_view.isDescendant(of: window) {
+				window.addSubview(self.volume_view)
+			}
+		}
+	}
 
-    func decreaseVolume(by step: Float = 0.05) {
-        adjustVolume(by: -step)
-    }
+	func increase_volume(by step: Float = 0.05)
+	{
+		adjust_volume(by: step)
+	}
 
-    private func adjustVolume(by step: Float) {
-        guard let slider = volumeSlider else {
-            print("Cannot find volumeSlider")
-            return
-        }
-        let newValue = min(max(slider.value + step, 0), 1)
-        slider.setValue(newValue, animated: false)
-        slider.sendActions(for: .valueChanged)
-    }
+	func decrease_volume(by step: Float = 0.05)
+	{
+		adjust_volume(by: -step)
+	}
+
+	private func adjust_volume(by step: Float)
+	{
+		guard let slider = volume_slider else {
+			print("Cannot find volumeSlider")
+			return
+		}
+		let new_value = min(max(slider.value + step, 0), 1)
+		slider.setValue(new_value, animated: false)
+		slider.sendActions(for: .valueChanged)
+	}
 }
-

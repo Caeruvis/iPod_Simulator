@@ -9,23 +9,28 @@ import AVFoundation
 import Combine
 
 class VolumeObserver: ObservableObject {
-    @Published var volume: Float = AVAudioSession.sharedInstance().outputVolume
+	@Published var volume: Float = AVAudioSession.sharedInstance()
+		.outputVolume
 
-    private var audioSession = AVAudioSession.sharedInstance()
-    private var observation: NSKeyValueObservation?
+	private var audio_session = AVAudioSession.sharedInstance()
+	private var observation: NSKeyValueObservation?
 
-    init() {
-        try? audioSession.setActive(true)
-        observation = audioSession.observe(\.outputVolume, options: [.new]) { [weak self] (session, change) in
-            if let newValue = change.newValue {
-                DispatchQueue.main.async {
-                    self?.volume = newValue
-                }
-            }
-        }
-    }
+	init()
+	{
+		try? audio_session.setActive(true)
+		observation = audio_session.observe(
+			\.outputVolume, options: [.new]
+		) { [weak self] (session, change) in
+			if let new_value = change.newValue {
+				DispatchQueue.main.async {
+					self?.volume = new_value
+				}
+			}
+		}
+	}
 
-    deinit {
-        observation?.invalidate()
-    }
+	deinit
+	{
+		observation?.invalidate()
+	}
 }

@@ -8,131 +8,193 @@
 import SwiftUI
 
 struct PictureView: View {
-    @EnvironmentObject var menuController: MenuController
-    @State private var selectedImage: UIImage? = nil
-    
-    let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
-    
-    var body: some View {
-        ZStack {
-            // 缩略图界面
-            if selectedImage == nil {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 4) {
-                        ForEach(menuController.menuCase.pictureItems.indices, id: \.self) { index in
-                            PictureThumbnailView(url: menuController.menuCase.pictureItems[index])
-                                .aspectRatio(1, contentMode: .fill)
-                                .clipped()
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .stroke(menuController.serial.selectedIndex == index ? Color.blue : Color.clear, lineWidth: 3)
-                                )
-                                .onTapGesture {
-                                    menuController.serial.selectedIndex = index
-                                }
-                        }
-                    }
-                    .padding(4)
-                }
-            }
-            
-            // 全屏显示大图
-            if let image = selectedImage {
-                ZStack {
-                    Color.black.edgesIgnoringSafeArea(.all)
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.black)
-                        .onTapGesture {
-                            // 点击返回缩略图界面
-                            selectedImage = nil
-                        }
-                }
-            }
-        }
-        .onAppear {
-            menuController.menuCase.pictureItems = loadPicturesFromBundle()
-            menuController.menuCase.isPictureOpen = false
-            
-            // 绑定中间按钮回调
-            menuController.onTapAction = { selectedIndex in
-                if selectedImage == nil {
-                    openPicture(at: selectedIndex)
-                }
-            }
-        }
-        .onChange(of: menuController.menuCase.isPictureOpen) { _, isOpen in
-            if !isOpen {
-                selectedImage = nil
-            }
-        }
-        .onChange(of: menuController.serial.selectedIndex) { _, selectedIndex in
-            if menuController.menuCase.isPictureOpen {
-                openPicture(at: selectedIndex)
-            }
-        }
-    }
-    
-    func loadPicturesFromBundle() -> [URL] {
-        let imageExtensions = ["jpg", "jpeg", "png", "heic", "heif"]
-        var urls: [URL] = []
-        for ext in imageExtensions {
-            if let files = Bundle.main.urls(forResourcesWithExtension: ext, subdirectory: nil) {
-                urls.append(contentsOf: files)
-            }
-        }
-        return urls
-    }
-    
-    func openPicture(at index: Int) {
-        guard menuController.menuCase.pictureItems.indices.contains(index) else { return }
-        let url = menuController.menuCase.pictureItems[index]
-        if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
-            selectedImage = image
-            menuController.menuCase.isPictureOpen = true
-        }
-    }
-    
-    /// Menu 按钮调用
-    func handleMenuButton() {
-        if selectedImage != nil {
-            selectedImage = nil
-            menuController.menuCase.isPictureOpen = false
-        }
-    }
+	@EnvironmentObject var menu_controller: MenuController
+	@State private var selected_image: UIImage? = nil
+
+	let columns = Array(
+		repeating: GridItem(.flexible(), spacing: 4), count: 4)
+
+	var body: some View {
+		ZStack {
+			// 缩略图界面
+			if selected_image == nil {
+				ScrollView {
+					LazyVGrid(columns: columns, spacing: 4)
+					{
+						ForEach(
+							menu_controller
+								.menu_case
+								.picture_items
+								.indices,
+							id: \.self
+						) { index in
+							PictureThumbnailView(
+								url:
+									menu_controller
+									.menu_case
+									.picture_items[
+										index
+									]
+							)
+							.aspectRatio(
+								1,
+								contentMode:
+									.fill
+							)
+							.clipped()
+							.overlay(
+								RoundedRectangle(
+									cornerRadius:
+										4
+								)
+								.stroke(
+									menu_controller
+										.serial
+										.selected_index
+										== index
+										? Color
+											.blue
+										: Color
+											.clear,
+									lineWidth:
+										3
+								)
+							)
+							.onTapGesture {
+								menu_controller
+									.serial
+									.selected_index =
+									index
+							}
+						}
+					}
+					.padding(4)
+				}
+			}
+
+			// 全屏显示大图
+			if let image = selected_image {
+				ZStack {
+					Color.black.edgesIgnoringSafeArea(.all)
+					Image(uiImage: image)
+						.resizable()
+						.scaledToFit()
+						.frame(
+							maxWidth: .infinity,
+							maxHeight: .infinity
+						)
+						.background(Color.black)
+						.onTapGesture {
+							// 点击返回缩略图界面
+							selected_image = nil
+						}
+				}
+			}
+		}
+		.onAppear {
+			menu_controller.menu_case.picture_items =
+				load_pictures_from_bundle()
+			menu_controller.menu_case.is_picture_open = false
+
+			// 绑定中间按钮回调
+			menu_controller.on_tap_action = { selected_index in
+				if selected_image == nil {
+					open_picture(at: selected_index)
+				}
+			}
+		}
+		.onChange(of: menu_controller.menu_case.is_picture_open) {
+			_, is_open in
+			if !is_open {
+				selected_image = nil
+			}
+		}
+		.onChange(of: menu_controller.serial.selected_index) {
+			_, selected_index in
+			if menu_controller.menu_case.is_picture_open {
+				open_picture(at: selected_index)
+			}
+		}
+	}
+
+	func load_pictures_from_bundle() -> [URL]
+	{
+		let image_extensions = ["jpg", "jpeg", "png", "heic", "heif"]
+		var urls: [URL] = []
+		for ext in image_extensions {
+			if let files = Bundle.main.urls(
+				forResourcesWithExtension: ext,
+				subdirectory: nil) {
+				urls.append(contentsOf: files)
+			}
+		}
+		return urls
+	}
+
+	func open_picture(at index: Int)
+	{
+		guard
+			menu_controller.menu_case.picture_items.indices
+				.contains(index)
+		else {
+			return
+		}
+		let url = menu_controller.menu_case.picture_items[index]
+		if let data = try? Data(contentsOf: url),
+			let image = UIImage(data: data) {
+			selected_image = image
+			menu_controller.menu_case.is_picture_open = true
+		}
+	}
+
+	/// Menu 按钮调用
+	func handle_menu_button()
+	{
+		if selected_image != nil {
+			selected_image = nil
+			menu_controller.menu_case.is_picture_open = false
+		}
+	}
 }
 
 struct PictureThumbnailView: View {
-    let url: URL
-    
-    var body: some View {
-        if let image = loadImage(url: url) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.gray)
-                .clipped()
-        } else {
-            Color.gray
-        }
-    }
-    
-    func loadImage(url: URL) -> UIImage? {
-        guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
-        return cropToSquare(image: image)
-    }
-    
-    func cropToSquare(image: UIImage) -> UIImage {
-        let size = min(image.size.width, image.size.height)
-        let x = (image.size.width - size) / 2
-        let y = (image.size.height - size) / 2
-        let cropRect = CGRect(x: x, y: y, width: size, height: size)
-        if let cgImage = image.cgImage?.cropping(to: cropRect) {
-            return UIImage(cgImage: cgImage)
-        }
-        return image
-    }
+	let url: URL
+
+	var body: some View {
+		if let image = load_image(url: url) {
+			Image(uiImage: image)
+				.resizable()
+				.scaledToFill()
+				.frame(
+					maxWidth: .infinity,
+					maxHeight: .infinity
+				)
+				.background(Color.gray)
+				.clipped()
+		} else {
+			Color.gray
+		}
+	}
+
+	func load_image(url: URL) -> UIImage?
+	{
+		guard let data = try? Data(contentsOf: url),
+			let image = UIImage(data: data)
+		else {
+			return nil
+		}
+		return crop_to_square(image: image)
+	}
+
+	func crop_to_square(image: UIImage) -> UIImage
+	{
+		let size = min(image.size.width, image.size.height)
+		let x = (image.size.width - size) / 2
+		let y = (image.size.height - size) / 2
+		let crop_rect = CGRect(x: x, y: y, width: size, height: size)
+		if let cg_image = image.cgImage?.cropping(to: crop_rect) {
+			return UIImage(cgImage: cg_image)
+		}
+		return image
+	}
 }

@@ -10,68 +10,83 @@ import AVFoundation
 import Combine
 
 class SpeechHelper: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = SpeechHelper()
-    
-    public var isSpeakingInfo: Bool = false
-    private let synthesizer = AVSpeechSynthesizer()
-    private weak var vm: MusicPlayerViewModel?
+	static let shared = SpeechHelper()
 
-    var onSpeechFinished: (() -> Void)?
-    private var isInterrupting = false
+	public var is_speaking_info: Bool = false
+	private let synthesizer = AVSpeechSynthesizer()
+	private weak var vm: MusicPlayerViewModel?
 
-    private override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
+	var on_speech_finished: (() -> Void)?
+	private var is_interrupting = false
 
-    func bindViewModel(_ viewModel: MusicPlayerViewModel) {
-        self.vm = viewModel
-    }
+	private override init()
+	{
+		super.init()
+		synthesizer.delegate = self
+	}
 
-    func interruptSpeech() {
-        guard synthesizer.isSpeaking else { return }
-        isInterrupting = true
-        synthesizer.stopSpeaking(at: .immediate)
-        vm?.restoreMusicVolume()
-        isSpeakingInfo = false
-        isInterrupting = false
-    }
+	func bind_view_model(_ view_model: MusicPlayerViewModel)
+	{
+		self.vm = view_model
+	}
 
-    func speak(_ text: String, rate: Float = 0.45) {
-        interruptSpeech()
-        vm?.duckMusicVolume(bySpeech: true)
+	func interrupt_speech()
+	{
+		guard synthesizer.isSpeaking else {
+			return
+		}
+		is_interrupting = true
+		synthesizer.stopSpeaking(at: .immediate)
+		vm?.restore_music_volume()
+		is_speaking_info = false
+		is_interrupting = false
+	}
 
-        let language = detectLanguage(for: text) ?? "zh-CN"
+	func speak(_ text: String, rate: Float = 0.45)
+	{
+		interrupt_speech()
+		vm?.duck_music_volume(by_speech: true)
 
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = rate
-        utterance.preUtteranceDelay = 0.1
+		let language = detect_language(for: text) ?? "zh-CN"
 
-        isSpeakingInfo = true
+		let utterance = AVSpeechUtterance(string: text)
+		utterance.voice = AVSpeechSynthesisVoice(language: language)
+		utterance.rate = rate
+		utterance.preUtteranceDelay = 0.1
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            self.synthesizer.speak(utterance)
-        }
-    }
+		is_speaking_info = true
 
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+			self.synthesizer.speak(utterance)
+		}
+	}
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        vm?.isSpeechActive = true
-        isSpeakingInfo = true
-        vm?.duckMusicVolume(bySpeech: true)
-    }
+	func speechSynthesizer(
+		_ synthesizer: AVSpeechSynthesizer,
+		didStart utterance: AVSpeechUtterance
+	)
+	{
+		vm?.is_speech_active = true
+		is_speaking_info = true
+		vm?.duck_music_volume(by_speech: true)
+	}
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        vm?.isSpeechActive = false
-        isSpeakingInfo = false
-        vm?.restoreMusicVolume()
-    }
-    
-    private func detectLanguage(for text: String) -> String? {
-        let tagger = NSLinguisticTagger(tagSchemes: [.language], options: 0)
-        tagger.string = text
-        let lang = tagger.dominantLanguage
-        return lang
-    }
+	func speechSynthesizer(
+		_ synthesizer: AVSpeechSynthesizer,
+		didFinish utterance: AVSpeechUtterance
+	)
+	{
+		vm?.is_speech_active = false
+		is_speaking_info = false
+		vm?.restore_music_volume()
+	}
+
+	private func detect_language(for text: String) -> String?
+	{
+		let tagger = NSLinguisticTagger(
+			tagSchemes: [.language], options: 0)
+		tagger.string = text
+		let lang = tagger.dominantLanguage
+		return lang
+	}
 }

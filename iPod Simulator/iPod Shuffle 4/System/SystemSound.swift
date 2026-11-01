@@ -9,17 +9,20 @@ import Foundation
 import AVFoundation
 
 class SoundPlayer {
-    private var audioPlayer: AVAudioPlayer?
+	private var audio_player: AVAudioPlayer?
 
-    func playSound(named name: String, withExtension ext: String = "wav") {
-        if let url = Bundle.main.url(forResource: name, withExtension: ext) {
-            do {
-                audioPlayer = try AVAudioPlayer(contentsOf: url)
-                audioPlayer?.prepareToPlay()
-                audioPlayer?.play()
-            } catch {
-                
-            }
-        }
-    }
+	func play_sound(named name: String, with_extension ext: String = "wav")
+	{
+		if let url = Bundle.main.url(
+			forResource: name, withExtension: ext) {
+			do {
+				audio_player = try AVAudioPlayer(
+					contentsOf: url)
+				audio_player?.prepareToPlay()
+				audio_player?.play()
+			} catch {
+
+			}
+		}
+	}
 }

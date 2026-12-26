@@ -1,64 +1,34 @@
-//
-//  VolumeControl.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/21.
-//
-
 import SwiftUI
 import MediaPlayer
-import UIKit
 
-class VolumeController {
-	private let volume_view = MPVolumeView(frame: .zero)
-	private var volume_slider: UISlider? {
-		volume_view.subviews.first(where: { $0 is UISlider })
-			as? UISlider
-	}
-
-	init()
-	{
-		volume_view.isHidden = true
-		attach_volume_view()
-	}
-
-	private func attach_volume_view()
-	{
-		DispatchQueue.main.async {
-			guard
-				let window_scene = UIApplication.shared
-					.connectedScenes.first
-					as? UIWindowScene,
-				let window = window_scene.windows.first
-			else {
-				print("Failed to add MPVolumeView")
-				return
-			}
-
-			if !self.volume_view.isDescendant(of: window) {
-				window.addSubview(self.volume_view)
-			}
+/// MusicKit uses the device output. Expose Apple's volume control rather than
+/// traversing a hidden MPVolumeView or reporting a fictional per-song gain.
+struct SystemMusicVolume: View {
+	var body: some View {
+		HStack(spacing: 8) {
+			Image(systemName: "speaker.wave.2.fill").font(.caption)
+			#if targetEnvironment(macCatalyst) || targetEnvironment(simulator)
+				Text("请使用系统音量键").font(.caption)
+			#else
+				SystemVolumeSlider().frame(height: 23)
+			#endif
 		}
-	}
-
-	func increase_volume(by step: Float = 0.05)
-	{
-		adjust_volume(by: step)
-	}
-
-	func decrease_volume(by step: Float = 0.05)
-	{
-		adjust_volume(by: -step)
-	}
-
-	private func adjust_volume(by step: Float)
-	{
-		guard let slider = volume_slider else {
-			print("Cannot find volumeSlider")
-			return
-		}
-		let new_value = min(max(slider.value + step, 0), 1)
-		slider.setValue(new_value, animated: false)
-		slider.sendActions(for: .valueChanged)
+		.accessibilityLabel("Apple Music 系统音量")
 	}
 }
+
+#if !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
+	private struct SystemVolumeSlider: UIViewRepresentable {
+		func makeUIView(context: Context) -> MPVolumeView
+		{
+			let volume = MPVolumeView()
+			volume.setVolumeThumbImage(
+				UIImage(systemName: "circle.fill"),
+				for: .highlighted)
+			return volume
+		}
+
+		func updateUIView(_ ui_view: MPVolumeView, context: Context)
+		{}
+	}
+#endif

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>选择 Apple Music 后，读取和播放个人曲库中的歌曲与播放列表。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>在 nano 语音备忘录中录音，音频仅保存在此设备上。</string>
+	<key>NSMotionUsageDescription</key>
+	<string>在 nano 健身中读取今日步数和步行期间的步数，用于显示运动记录。</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>MyriadPro-Regular.otf</string>

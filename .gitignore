@@ -16,3 +16,6 @@ build/
 
 *~
 *.swp
+
+/work/ui/
+__pycache__/

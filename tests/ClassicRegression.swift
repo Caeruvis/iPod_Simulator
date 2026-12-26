@@ -1,0 +1,95 @@
+import Foundation
+
+extension ReviewRegression {
+  @MainActor static func test_classic() async {
+    let vm = MusicPlayerViewModel(load_library: false)
+    let menu = MenuCase(defaults: nil)
+    func send(_ key: WheelInput) { menu.handle(key, player: vm) }
+    send(.playPause)
+    expect(vm.player == nil, "empty Classic play is harmless")
+    for (cursor, state) in [(1, MenuState.video), (2, .picture)] {
+      send(.rotate(cursor - menu.selected_index))
+      send(.center)
+      expect(menu.menu_state == state, "empty media opens")
+      send(.rotate(1)); send(.rotate(-1)); send(.center)
+      expect(menu.selected_index == 0 && !menu.page.photoOpen && menu.videoPlayer == nil, "zero media safe")
+      send(.menu)
+      expect(menu.menu_state == .root && menu.selected_index == cursor, "empty media returns")
+    }
+    let picture = URL(fileURLWithPath: "/one.jpg")
+    vm.install(LibrarySnapshot(songs: Array(songs().prefix(3)), pictures: [picture], videos: [picture]), source: .local)
+    send(.center); send(.rotate(1)); send(.rotate(-1)); send(.center)
+    expect(menu.page.photoOpen && menu.selected_index == 0, "single photo opens at zero")
+    send(.menu)
+    expect(menu.menu_state == .picture && !menu.page.photoOpen, "photo back closes viewer")
+    send(.menu); send(.rotate(-1)); send(.center); send(.rotate(1)); send(.rotate(-1))
+    expect(menu.selected_index == 0 && menu.menu_state == .video, "single video clamps to zero")
+    send(.menu); send(.rotate(-1))
+    send(.center); send(.rotate(1)); send(.center)
+    expect(menu.menu_state == .songs, "music to songs")
+    send(.rotate(1)); send(.center)
+    expect(menu.menu_state == .now_playing && vm.current_song_index == 1 && vm.is_playing, "second starts")
+    let second = vm.player
+    send(.rotate(1))
+    expect(menu.layer == .info && vm.player === second, "info wheel leaves audio alone")
+    try? await Task.sleep(for: .milliseconds(420))
+    send(.center)
+    expect(menu.layer == .seek && vm.player === second && vm.current_time > 0, "center does not restart")
+    send(.playPause); send(.rotate(1))
+    expect(vm.current_time >= 5 && !vm.is_playing && abs((vm.player?.currentTime ?? 0) - vm.current_time) < 0.2,
+           "paused scrub")
+    send(.rotate(-30))
+    expect(vm.current_time == 0, "scrub floor")
+    send(.rotate(30))
+    expect(vm.current_time == vm.duration, "scrub ceiling")
+    send(.rotate(-2)); send(.center)
+    let progress = vm.current_time
+    send(.rotate(-1))
+    expect(menu.layer == .volume && abs(vm.current_volume - 0.75) < 0.001 && vm.current_time == progress,
+           "volume independent of position")
+    send(.center)
+    expect(menu.layer == .info, "three layers wrap")
+    send(.center); send(.playPause); send(.next)
+    expect(menu.layer == .info && vm.current_song_index == 2 && vm.player !== second && vm.is_playing,
+           "third track resets layer")
+    let third = vm.player
+    send(.center)
+    expect(vm.player === third && menu.layer == .seek && vm.current_song_index == 2, "no old song callback")
+    send(.holdCenter); send(.rotate(4))
+    expect(menu.layer == .rating && vm.currentRating == 4, "rating control")
+    send(.center)
+    expect(menu.layer == .details, "details control")
+    send(.center); send(.menu)
+    expect(menu.menu_state == .songs && menu.selected_index == 1, "restore original second row")
+    send(.menu)
+    expect(menu.menu_state == .music && menu.selected_index == 1, "restore songs item")
+    send(.menu)
+    expect(menu.menu_state == .root && menu.selected_index == 0, "restore music item")
+    send(.rotate(4)); send(.center); send(.center)
+    expect(menu.layer == .seek && vm.player === third, "root now playing owns center")
+    send(.menu); send(.rotate(-4)); send(.center); send(.center)
+    let index = vm.albums.firstIndex { $0.name == "Shared" }!
+    send(.rotate(index)); send(.center); send(.rotate(1)); send(.center)
+    expect(menu.menu_state == .now_playing && vm.current_song_index == 1, "Cover Flow plays row")
+    send(.center); send(.next); send(.center)
+    expect(vm.current_song_index == 0 && menu.layer == .seek, "Cover Flow transport scoped to album")
+    send(.menu)
+    expect(menu.menu_state == .coverflow && menu.is_cover_flow_album_open && menu.selected_index == index
+           && menu.cover_flow_song_index == 1, "restore open album and row")
+    send(.menu); send(.menu)
+    expect(menu.menu_state == .music && menu.selected_index == 0, "return to Cover Flow entry")
+    send(.rotate(3)); send(.center); send(.center); send(.center)
+    expect(vm.queue.group.indices == [0, 2], "artist opens only that artist's songs")
+    send(.next)
+    expect(vm.current_song_index == 2, "artist queue next")
+    send(.menu); send(.menu); send(.menu); send(.menu)
+    send(.rotate(5)); send(.center); send(.center); send(.rotate(1)); send(.center)
+    expect(vm.shuffleEnabled && vm.repeatMode == .one, "settings control playback")
+    send(.rotate(1)); send(.center); send(.menu); send(.center)
+    expect(menu.extended && menu.menu_state == .settings, "extended option retained")
+    send(.rotate(6)); send(.center)
+    expect(menu.title == "Settings", "menu language changes")
+    send(.menu)
+    vm.songs = []
+  }
+}

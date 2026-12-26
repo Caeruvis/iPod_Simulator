@@ -1,10 +1,13 @@
 import UIKit
+import MusicKit
 
 /// Groups songs without separating a group's metadata from its song indices.
 enum AlbumGrouping {
 	private struct Key: Hashable {
 		let name: String
+		let albumArtist: String
 		let artwork_data: Data?
+		let libraryArtwork: URL?
 	}
 
 	private struct Group {
@@ -35,7 +38,12 @@ enum AlbumGrouping {
 			let name = trimmed.isEmpty ? "未知专辑" : trimmed
 			let key = Key(
 				name: name,
-				artwork_data: song.artwork?.pngData())
+				albumArtist: song.albumArtist
+					.trimmingCharacters(
+						in: .whitespacesAndNewlines),
+				artwork_data: song.artwork?.pngData(),
+				libraryArtwork: song.musicItem?.artwork?.url(
+					width: 100, height: 100))
 			if let position = positions[key] {
 				groups[position].song_indices.append(index)
 			} else {
@@ -53,6 +61,13 @@ enum AlbumGrouping {
 	private static func album_artist(for group: Group, songs: [Song])
 		-> String
 	{
+		if let first = group.song_indices.first {
+			let albumArtist = songs[first].albumArtist
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			if !albumArtist.isEmpty {
+				return albumArtist
+			}
+		}
 		let artists = Set(group.song_indices.map { songs[$0].artist })
 		if artists.count == 1, let artist = artists.first {
 			return artist

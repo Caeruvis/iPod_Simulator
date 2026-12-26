@@ -5,6 +5,7 @@ import MediaPlayer
 import AVFoundation
 
 @main
+@MainActor
 struct ReviewRegression {
   static var checks = 0
 
@@ -18,6 +19,11 @@ struct ReviewRegression {
     test_empty_library()
     test_album_grouping()
     test_selection_and_modes()
+    await test_playback_and_library()
+    await test_transitions()
+    await test_classic()
+    await test_shuffle()
+    await test_nano_and_preferences()
     test_wheel()
     test_marquee()
     test_battery()
@@ -169,7 +175,7 @@ struct ReviewRegression {
   }
 
   static func test_conversion() async {
-    let fixture = Bundle.main.bundleURL.appendingPathComponent("fixture.flac")
+    let fixture = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("fixture.flac")
     let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
     let succeeded = await convert(input: fixture, output: output)
     expect(succeeded, "real FLAC conversion succeeds")
@@ -182,7 +188,7 @@ struct ReviewRegression {
     let format = CMAudioFormatDescriptionGetStreamBasicDescription(descriptions[0])!.pointee
     expect(format.mFormatID == kAudioFormatAppleLossless, "output codec is ALAC")
     expect(format.mSampleRate == 44100 && format.mChannelsPerFrame == 2, "output remains stereo 44.1 kHz")
-    let source24 = Bundle.main.bundleURL.appendingPathComponent("fixture24.flac")
+    let source24 = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("fixture24.flac")
     let output24 = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
     let result24 = await convert(input: source24, output: output24)
     expect(result24, "24 bit FLAC conversion succeeds")
@@ -191,12 +197,12 @@ struct ReviewRegression {
     let output_descriptions = try! await output_tracks[0].load(.formatDescriptions)
     let output_format = CMAudioFormatDescriptionGetStreamBasicDescription(output_descriptions[0])!.pointee
     expect([kAppleLosslessFormatFlag_24BitSourceData, kAppleLosslessFormatFlag_32BitSourceData].contains(output_format.mFormatFlags), "24 bit source precision retained")
-    let invalid = Bundle.main.bundleURL.appendingPathComponent("missing.flac")
+    let invalid = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("missing.flac")
     let missing_result = await convert(input: invalid, output: output)
     expect(!missing_result, "missing input completes with failure")
     let existing_result = await convert(input: fixture, output: output)
     expect(!existing_result, "existing output completes with failure")
-    let files = try! AudioConversionFiles.flac_files(in: Bundle.main.bundleURL)
+    let files = try! AudioConversionFiles.flac_files(in: (Bundle.main.resourceURL ?? Bundle.main.bundleURL))
     expect(files.contains(fixture), "FLAC discovery retains extension rule")
     expect(AudioConversionFiles.output_url(for: fixture).lastPathComponent == "fixture.m4a", "output naming retained")
   }

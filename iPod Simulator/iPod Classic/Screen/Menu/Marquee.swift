@@ -15,6 +15,7 @@ struct MarqueeText: View {
 	let container_wid: Int = 20
 	@State private var text_width: CGFloat = 0
 	@State private var char_width: CGFloat = 0
+	@State private var began = Date()
 
 	var body: some View {
 		GeometryReader { geometry in
@@ -32,15 +33,15 @@ struct MarqueeText: View {
 			text: text, text_width: text_width,
 			character_width: char_width,
 			container_width: width,
-			time: date.timeIntervalSinceReferenceDate,
+			time: max(0, date.timeIntervalSince(began)),
 			speed: speed, delay: delay,
-			character_limit: container_wid
+			character_limit: container_wid, scrollOverflow: true
 		)
 		return Group {
 			if layout.needs_scrolling {
 				scrolling_text(layout: layout, width: width)
 			} else {
-				HStack { title }
+				HStack { measured_title }
 			}
 		}
 	}
@@ -55,7 +56,10 @@ struct MarqueeText: View {
 	private var measured_title: some View {
 		title.background(
 			GeometryReader { geometry in
-			  Color.clear.onAppear { text_width = geometry.size.width }
+			  Color.clear.onAppear {
+			    text_width = geometry.size.width
+			    char_width = text_width / CGFloat(max(1, text.count))
+			  }
 			}
 		)
 	}
@@ -69,8 +73,6 @@ struct MarqueeText: View {
 		}
 		.offset(x: layout.offset)
 		.frame(width: width, alignment: .leading)
-		.background(text_measurement)
-		.background(character_measurement)
 		.mask(
 			LinearGradient(
 				gradient: Gradient(
@@ -78,20 +80,6 @@ struct MarqueeText: View {
 				startPoint: .leading, endPoint: .trailing
 			)
 		)
-	}
-
-	private var text_measurement: some View {
-		GeometryReader { geometry in
-		  Color.clear.onAppear { text_width = geometry.size.width / 2 }
-		}
-	}
-
-	private var character_measurement: some View {
-		GeometryReader { geometry in
-		  Color.clear.onAppear {
-		    char_width = text.isEmpty ? 0 : geometry.size.width / CGFloat(text.count)
-		  }
-		}
 	}
 
 	private func gradient_stops(for layout: MarqueeLayout) -> [Gradient
@@ -135,5 +123,5 @@ struct MarqueeTest: View {
 
 #Preview {
 	let vm = MusicPlayerViewModel()
-	ContentView().environmentObject(vm)
+	ContentView().environmentObject(vm).environmentObject(AppPreferences())
 }

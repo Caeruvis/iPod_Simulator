@@ -14,10 +14,12 @@ enum ClassicPreviewKind: Equatable {
 	case photos
 	case shuffle
 	case now_playing
+	case settings
 }
 
 struct RandomCoverView: View {
 	@EnvironmentObject var vm: MusicPlayerViewModel
+	@EnvironmentObject private var menu: MenuCase
 
 	let kind: ClassicPreviewKind
 
@@ -28,87 +30,71 @@ struct RandomCoverView: View {
 		every: 4, on: .main, in: .common
 	).autoconnect()
 
-	private var preview_images: [UIImage] {
+	private var previewCount: Int {
 		switch kind {
-		case .music:
-			return vm.albums.compactMap(\.artwork)
-		case .shuffle:
-			return vm.songs.compactMap(\.artwork)
+		case .music, .shuffle:
+			vm.artworkIndices.count
 		case .now_playing:
-			guard !vm.songs.isEmpty else {
-				return []
-			}
-			return vm.current_song?.artwork.map { [$0] } ?? []
+			vm.current_song?.hasArtwork == true ? 1 : 0
 		case .photos:
-			return load_picture_previews()
+			vm.pictures.count
 		case .video:
-			return []
+			vm.videos.count
+		case .settings:
+			0
+		}
+	}
+
+	@ViewBuilder private var preview: some View {
+		let index = min(current_index, max(previewCount - 1, 0))
+		switch kind {
+		case .photos:
+			MediaThumbnail(url: vm.pictures[index])
+		case .video:
+			MediaThumbnail(url: vm.videos[index], video: true)
+		case .music, .shuffle:
+			TrackArtwork(
+				song: vm.songs[vm.artworkIndices[index]],
+				size: 216)
+		case .now_playing:
+			TrackArtwork(song: vm.current_song, size: 216)
+		case .settings:
+			EmptyView()
 		}
 	}
 
 	var body: some View {
-		GeometryReader { proxy in
-		  let images = preview_images
-
-		  ZStack {
-		    Color(white: 0.9)
-
-		    if images.isEmpty {
-		      empty_preview
-		    } else {
-		      Image(
-		        uiImage: images[
-		          current_index.clamped(
-		            to: 0...images
-		              .count
-		              - 1)]
-		      )
-		      .resizable()
-		      .scaledToFill()
-		      .frame(
-		        width: proxy.size.width,
-		        height: proxy.size.height
-		      )
-		      .scaleEffect(motion_phase ? 1.13 : 1.04)
-		      .offset(
-		        x: motion_phase ? 5 : -5,
-		        y: motion_phase ? -3 : 3
-		      )
-		      .id(current_index)
-		      .transition(.opacity)
-		      .animation(
-		        .linear(duration: 4),
-		        value: motion_phase
-		      )
-		      .animation(
-		        .easeInOut(duration: 0.55),
-		        value: current_index)
-		    }
-		  }
-		  .clipped()
-		}
-		.onAppear {
-			current_index = 0
-			motion_phase = true
-		}
-		.onChange(of: kind) { _, _ in
-			current_index = 0
-			motion_phase = false
-			withAnimation(.linear(duration: 4)) {
-				motion_phase = true
+		ZStack {
+			Color(white: 0.9)
+			if previewCount == 0 {
+				empty_preview
+			} else {
+				preview
+					.frame(width: 144, height: 216)
+					.scaleEffect(motion_phase ? 1.13 : 1.04)
+					.offset(
+						x: motion_phase ? 5 : -5,
+						y: motion_phase ? -3 : 3
+					)
+					.id(current_index)
+					.transition(.opacity)
+					.animation(
+						.linear(duration: 4),
+						value: motion_phase)
 			}
 		}
+		.clipped()
+		.onAppear { motion_phase = true }
+		.onChange(of: kind) { _, _ in current_index = 0 }
 		.onReceive(preview_timer) { _ in
-			let image_count = preview_images.count
-			guard image_count > 0 else {
+			guard previewCount > 0 else {
 				return
 			}
-
-			if image_count > 1 {
+			if previewCount > 1 {
 				withAnimation(.easeInOut(duration: 0.55)) {
 					current_index =
 						(current_index + 1)
-						% image_count
+						% previewCount
 				}
 			}
 			motion_phase.toggle()
@@ -120,7 +106,7 @@ struct RandomCoverView: View {
 		VStack(spacing: 8) {
 			Image(systemName: placeholder_icon)
 				.font(.system(size: 44, weight: .light))
-			Text(placeholder_title)
+			Text(menu.label(placeholder_title))
 				.font(.custom("MyriadPro-Regular", size: 12))
 		}
 		.foregroundStyle(Color(white: 0.42))
@@ -130,6 +116,8 @@ struct RandomCoverView: View {
 		switch kind {
 		case .music, .shuffle, .now_playing:
 			return "music.note"
+		case .settings:
+			return "gearshape.fill"
 		case .video:
 			return "film"
 		case .photos:
@@ -141,6 +129,8 @@ struct RandomCoverView: View {
 		switch kind {
 		case .music:
 			return "音乐"
+		case .settings:
+			return "设置"
 		case .video:
 			return "视频"
 		case .photos:
@@ -151,21 +141,4 @@ struct RandomCoverView: View {
 			return "正在播放"
 		}
 	}
-
-	private func load_picture_previews() -> [UIImage]
-	{
-		["jpg", "jpeg", "png", "heic", "heif"]
-			.flatMap {
-				Bundle.main.urls(
-					forResourcesWithExtension: $0,
-					subdirectory: nil) ?? []
-			}
-			.compactMap { UIImage(contentsOfFile: $0.path) }
-	}
-}
-
-#Preview {
-	RandomCoverView(kind: .music)
-		.frame(width: 144, height: 216)
-		.environmentObject(MusicPlayerViewModel())
 }

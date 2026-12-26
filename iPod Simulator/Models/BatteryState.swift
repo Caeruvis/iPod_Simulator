@@ -8,14 +8,13 @@
 import Foundation
 import UIKit
 
-class BatteryMonitor: ObservableObject {
+@MainActor
+final class BatteryMonitor: ObservableObject {
 	@Published var battery_level: Float = UIDevice.current.batteryLevel
 	@Published var battery_state: UIDevice.BatteryState = UIDevice.current
 		.batteryState
 	@Published var is_low_power_mode: Bool = ProcessInfo.processInfo
 		.isLowPowerModeEnabled
-
-	private var low_power_mode_observer: NSObjectProtocol?
 
 	var is_charging: Bool {
 		battery_state == .charging || battery_state == .full
@@ -24,6 +23,8 @@ class BatteryMonitor: ObservableObject {
 	init()
 	{
 		UIDevice.current.isBatteryMonitoringEnabled = true
+		battery_level = UIDevice.current.batteryLevel
+		battery_state = UIDevice.current.batteryState
 		NotificationCenter.default.addObserver(
 			self,
 			selector: #selector(battery_state_did_change),
@@ -44,26 +45,24 @@ class BatteryMonitor: ObservableObject {
 		)
 	}
 
-	@objc private func battery_level_did_change()
+	@objc nonisolated private func battery_level_did_change()
 	{
-		DispatchQueue.main.async {
-			self.objectWillChange.send()
-			self.battery_level = UIDevice.current.batteryLevel
+		Task { @MainActor [weak self] in
+			self?.battery_level = UIDevice.current.batteryLevel
 		}
 	}
 
-	@objc private func battery_state_did_change()
+	@objc nonisolated private func battery_state_did_change()
 	{
-		DispatchQueue.main.async {
-			self.battery_state = UIDevice.current.batteryState
-			self.objectWillChange.send()
+		Task { @MainActor [weak self] in
+			self?.battery_state = UIDevice.current.batteryState
 		}
 	}
 
-	@objc private func power_state_changed()
+	@objc nonisolated private func power_state_changed()
 	{
-		DispatchQueue.main.async {
-			self.is_low_power_mode =
+		Task { @MainActor [weak self] in
+			self?.is_low_power_mode =
 				ProcessInfo.processInfo.isLowPowerModeEnabled
 		}
 	}
@@ -71,8 +70,5 @@ class BatteryMonitor: ObservableObject {
 	deinit
 	{
 		NotificationCenter.default.removeObserver(self)
-		if let obs = low_power_mode_observer {
-			NotificationCenter.default.removeObserver(obs)
-		}
 	}
 }

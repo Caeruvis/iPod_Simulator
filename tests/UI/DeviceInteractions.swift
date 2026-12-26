@@ -1,0 +1,479 @@
+import XCTest
+
+@MainActor
+final class DeviceInteractions: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func launch(_ device: String = "iPod Classic") {
+        continueAfterFailure = false
+        app.launchArguments = ["-app.device", device, "-app.sounds", "NO", "-app.voiceOver", "NO",
+                               "-app.haptics", "NO", "-play.shuffle", "NO", "-play.repeat", "全部",
+                               "-classic.english", "NO", "-classic.extended", "NO"]
+        app.launch()
+        XCTAssertTrue(element("app.settings").waitForExistence(timeout: 10))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func pause(_ seconds: Double = 0.35) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func require(_ identifier: String, _ expected: String? = nil, file: StaticString = #filePath,
+                         line: UInt = #line) {
+        let target = element(identifier)
+        XCTAssertTrue(target.exists || target.waitForExistence(timeout: 4), "Missing \(identifier)", file: file, line: line)
+        if let expected, target.label != expected {
+            let match = NSPredicate(format: "label == %@", expected)
+            let wait = XCTNSPredicateExpectation(predicate: match, object: target)
+            XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 3), .completed,
+                           "Expected \(expected), got \(target.label)", file: file, line: line)
+        }
+    }
+
+    private func tap(_ id: String) {
+        require(id)
+        element(id).tap()
+    }
+
+    private var wheel: XCUIElement { element("classic.wheel") }
+
+    private func press(_ x: Double = 0.5, _ y: Double = 0.5) {
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+    }
+
+    private func menu() { press(0.5, 0.11) }
+
+    private func rotate(_ steps: Int) {
+        let sign = steps > 0 ? 1.0 : -1.0
+        let origin = wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.77, dy: 0.23))
+        let destination = wheel.coordinate(withNormalizedOffset: CGVector(
+            dx: 0.5 + 0.38 * sin((45 + sign * 30) * .pi / 180),
+            dy: 0.5 - 0.38 * cos((45 + sign * 30) * .pi / 180)))
+        for _ in 0 ..< abs(steps) {
+            origin.press(forDuration: 0.10, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+    }
+
+    private func device(_ id: String) {
+        tap("app.settings")
+        tap("device." + id)
+        pause()
+    }
+
+    func testClassicNavigation() {
+        launch()
+        require("classic.wheel")
+        require("classic.title", "iPod")
+        capture("classic-root")
+        press()
+        require("classic.title", "音乐")
+        rotate(1)
+        XCTAssertTrue(element("classic.row.1").isSelected)
+        press()
+        require("classic.title", "歌曲")
+        #if MEDIA_FIXTURES
+        rotate(1)
+        press()
+        require("classic.layer", "歌曲信息")
+        require("classic.track", "Second")
+        pause(1.3)
+        capture("classic-second")
+        press()
+        require("classic.layer", "进度")
+        press(0.5, 0.89)
+        rotate(1)
+        let elapsed = element("classic.elapsed").label
+        XCTAssertGreaterThanOrEqual(Int(elapsed.split(separator: ":").last ?? "") ?? -1, 5)
+        capture("classic-scrub")
+        press()
+        require("classic.layer", "音量")
+        let volume = element("classic.volume").label
+        rotate(-1)
+        XCTAssertNotEqual(element("classic.volume").label, volume)
+        capture("classic-volume")
+        press(0.5, 0.89)
+        press(0.89, 0.5)
+        require("classic.track", "Third")
+        require("classic.layer", "歌曲信息")
+        press()
+        require("classic.layer", "进度")
+        require("classic.track", "Third")
+        menu()
+        require("classic.title", "歌曲")
+        XCTAssertTrue(element("classic.row.1").isSelected)
+        capture("classic-return")
+        #elseif EMPTY_FIXTURES
+        require("classic.empty")
+        rotate(1); rotate(-1); press(); press(0.5, 0.89)
+        require("classic.title", "歌曲")
+        capture("classic-empty")
+        #endif
+        menu()
+        require("classic.title", "音乐")
+        XCTAssertTrue(element("classic.row.1").isSelected)
+        menu()
+        require("classic.title", "iPod")
+        XCTAssertTrue(element("classic.row.0").isSelected)
+    }
+
+    #if MEDIA_FIXTURES
+    func testCoverFlowAndBadTrack() {
+        launch()
+        require("classic.wheel")
+        press(); press()
+        require("classic.title", "Cover Flow")
+        require("classic.cover")
+        if element("classic.cover").label != "Beryl" {
+            for _ in 0..<4 {
+                rotate(1)
+                if element("classic.cover").label == "Beryl" { break }
+            }
+        }
+        require("classic.cover", "Beryl")
+        pause()
+        capture("cover-front")
+        press()
+        pause(0.6)
+        rotate(1)
+        capture("cover-back")
+        press()
+        require("classic.track", "First")
+        press()
+        require("classic.layer", "进度")
+        press(0.89, 0.5)
+        require("classic.track", "Third")
+        press()
+        require("classic.layer", "进度")
+        menu()
+        require("classic.cover", "Beryl")
+        XCTAssertEqual(element("classic.cover").value as? String, "歌曲 2")
+        menu(); menu()
+        require("classic.title", "音乐")
+        rotate(1); press()
+        require("classic.title", "歌曲")
+        rotate(7)
+        XCTAssertTrue(element("classic.row.7").isSelected)
+        press()
+        require("classic.error")
+        capture("bad-file")
+        rotate(-1); press()
+        require("classic.track", "A long scrolling track title for the small screen")
+        pause(0.7)
+        capture("marquee")
+        menu(); menu(); menu()
+        rotate(4); press()
+        require("classic.layer", "歌曲信息")
+        press(); require("classic.layer", "进度")
+        require("classic.track", "A long scrolling track title for the small screen")
+        menu()
+        XCTAssertTrue(element("classic.row.4").isSelected)
+    }
+
+    func testShuffleHoldAndRelease() {
+        launch("iPod Shuffle 4")
+        require("shuffle.center")
+        let modes = app.segmentedControls.firstMatch.buttons
+        XCTAssertTrue(modes.element(boundBy: 1).waitForExistence(timeout: 4))
+        modes.element(boundBy: 1).tap()
+        tap("shuffle.center")
+        element("shuffle.voice").press(forDuration: 0.73)
+        require("shuffle.selection")
+        capture("shuffle-list")
+        tap("shuffle.next")
+        require("shuffle.selection")
+        tap("shuffle.previous")
+        tap("shuffle.center")
+        XCTAssertFalse(element("shuffle.selection").exists)
+        element("shuffle.minus").press(forDuration: 0.82)
+        require("shuffle.volume")
+        capture("shuffle-volume")
+        element("shuffle.center").press(forDuration: 2.23)
+        require("shuffle.center", "已锁定")
+        tap("shuffle.next")
+        device("classic")
+        rotate(4); press()
+        require("classic.track", "First")
+        device("shuffle")
+        require("shuffle.center", "已锁定")
+        element("shuffle.center").press(forDuration: 2.2)
+        require("shuffle.center", "播放或暂停")
+        tap("shuffle.next")
+        device("classic")
+        require("classic.track", "Second")
+    }
+
+    func testNanoTracksPhotosAndReturn() {
+        launch("iPod nano 6")
+        tap("nano.app.music")
+        tap("nano.songs")
+        tap("nano.track.1")
+        require("nano.track.title", "Second")
+        capture("nano-now-playing")
+        tap("nano.forward.end.fill")
+        require("nano.track.title", "Third")
+        tap("nano.back"); tap("nano.back"); tap("nano.back")
+        tap("nano.app.photos")
+        tap("nano.photo.0")
+        require("nano.photo.position", "1 / 5")
+        let viewer = element("nano.viewer")
+        require("nano.viewer")
+        viewer.swipeLeft()
+        require("nano.photo.position", "2 / 5")
+        viewer.swipeRight()
+        require("nano.photo.position", "1 / 5")
+        viewer.swipeLeft()
+        require("nano.photo.position", "2 / 5")
+        capture("nano-photo-large")
+        tap("nano.back")
+        require("nano.photo.1")
+        XCTAssertTrue(element("nano.photo.1").isSelected)
+        capture("nano-photos")
+        tap("nano.back")
+        device("classic")
+        rotate(4); press()
+        require("classic.track", "Third")
+    }
+    #endif
+
+    #if MEDIA_FIXTURES || EMPTY_FIXTURES
+    func testMediaReturn() {
+        launch()
+        require("classic.wheel")
+        rotate(1); press()
+        require("classic.title", "视频")
+        rotate(1); rotate(-1); press()
+        #if MEDIA_FIXTURES
+        pause()
+        capture("classic-video")
+        menu()
+        #endif
+        require("classic.title", "视频")
+        menu()
+        rotate(1); press()
+        require("classic.title", "照片")
+        rotate(1); rotate(-1); press()
+        #if MEDIA_FIXTURES
+        rotate(1)
+        capture("classic-photo")
+        menu()
+        #endif
+        require("classic.title", "照片")
+        menu()
+        require("classic.title", "iPod")
+        XCTAssertTrue(element("classic.row.2").isSelected)
+    }
+
+    #endif
+
+    func testDeviceSelectorAndNano() {
+        launch()
+        tap("app.settings")
+        require("device.classic")
+        capture("app-settings")
+        tap("device.nano")
+        require("nano.app.music")
+        pause()
+        capture("nano-home")
+        tap("nano.app.clock")
+        require("nano.title", "时钟")
+        capture("nano-clock")
+        tap("nano.back")
+        element("nano.app.clock").swipeLeft()
+        require("nano.app.radio")
+        XCTAssertFalse(element("nano.title").exists)
+        capture("nano-page-two")
+        tap("nano.app.radio")
+        require("nano.title", "收音机")
+        let frequency = element("nano.frequency").label
+        tap("nano.radio.up")
+        XCTAssertNotEqual(element("nano.frequency").label, frequency)
+        let saved = element("nano.radio.save").value as? String
+        tap("nano.radio.save")
+        XCTAssertNotEqual(element("nano.radio.save").value as? String, saved)
+        tap("nano.radio.play")
+        XCTAssertEqual(element("nano.radio.play").value as? String, "播放中")
+        capture("nano-fm")
+        tap("nano.radio.play")
+        XCTAssertEqual(element("nano.radio.play").value as? String, "已停止")
+        tap("nano.back")
+        require("nano.app.radio")
+        tap("nano.app.fitness")
+        require("nano.fitness.history")
+        capture("nano-fitness")
+        tap("nano.fitness.history")
+        require("nano.title", "运动记录")
+        tap("nano.back"); tap("nano.back")
+        tap("nano.app.settings")
+        let random = element("nano.settings.shuffle")
+        require("nano.settings.shuffle")
+        let shuffle = random.value as? String
+        random.tap()
+        XCTAssertNotEqual(random.value as? String, shuffle)
+        random.tap()
+        XCTAssertEqual(random.value as? String, shuffle)
+        capture("nano-settings")
+        tap("nano.back")
+        element("nano.app.genius").swipeLeft()
+        require("nano.app.memos")
+        tap("nano.app.memos")
+        require("nano.record")
+        capture("nano-memos")
+        device("shuffle")
+        require("shuffle.center")
+        capture("shuffle")
+        device("nano")
+        require("nano.record")
+        tap("nano.back")
+        require("nano.app.memos")
+        device("classic")
+        require("classic.wheel")
+    }
+
+    func testNanoWorldClockAndTimers() {
+        launch("iPod nano 6")
+        tap("nano.app.clock")
+        let modes = app.segmentedControls.firstMatch.buttons
+        modes.element(boundBy: 1).tap()
+        require("nano.zone.Asia/Shanghai")
+        require("nano.zone.Asia/Tokyo")
+        XCTAssertNotEqual(element("nano.zone.Asia/Shanghai").label, element("nano.zone.Asia/Tokyo").label)
+        capture("nano-world")
+        modes.element(boundBy: 2).tap()
+        tap("nano.stopwatch.toggle")
+        tap("nano.back")
+        tap("nano.app.clock")
+        tap("nano.stopwatch.toggle")
+        require("nano.stopwatch")
+        XCTAssertFalse(element("nano.stopwatch").label.hasPrefix("0:00."))
+        modes.element(boundBy: 3).tap()
+        tap("nano.timer.less")
+        require("nano.countdown", "0:01")
+        tap("nano.timer.toggle")
+        tap("nano.back")
+        require("nano.alarm")
+        capture("nano-alarm")
+        tap("nano.alarm")
+        require("nano.app.clock")
+    }
+
+    #if MEDIA_FIXTURES
+    func testNanoGeniusAndPodcast() {
+        launch("iPod nano 6")
+        element("nano.app.clock").swipeLeft()
+        tap("nano.app.genius")
+        require("nano.mix.Lee")
+        capture("nano-genius")
+        tap("nano.mix.Lee")
+        require("nano.track.title")
+        let first = element("nano.track.title").label
+        XCTAssertTrue(["First", "Third"].contains(first))
+        tap("nano.forward.end.fill")
+        require("nano.track.title", first == "First" ? "Third" : "First")
+        tap("nano.back"); tap("nano.back")
+        element("nano.app.genius").swipeLeft()
+        tap("nano.app.podcasts")
+        tap("nano.group.Test Show")
+        capture("nano-podcast")
+        tap("nano.track.0")
+        require("nano.track.title", "Episode One")
+        pause(2.1)
+        tap("nano.pause.fill")
+        let mark = element("nano.elapsed").label
+        XCTAssertNotEqual(mark, "0:00")
+        tap("nano.back")
+        tap("nano.track.1")
+        require("nano.track.title", "Episode Two")
+        tap("nano.back"); tap("nano.back"); tap("nano.back")
+        tap("nano.app.podcasts")
+        tap("nano.group.Test Show")
+        tap("nano.track.0")
+        require("nano.track.title", "Episode One")
+        XCTAssertGreaterThanOrEqual(element("nano.elapsed").label, mark)
+    }
+
+    func testClassicRatingAndPreferences() {
+        launch()
+        rotate(5); press()
+        require("classic.title", "设置")
+        rotate(2); press()
+        capture("classic-settings")
+        menu(); press()
+        require("classic.title", "设置")
+        XCTAssertTrue(element("classic.row.0").label.contains("关闭"))
+        XCTAssertTrue(element("classic.row.2").label.contains("开启"))
+        rotate(2)
+        XCTAssertTrue(element("classic.row.2").isSelected)
+        press()
+        XCTAssertTrue(element("classic.row.2").label.contains("关闭"))
+        menu(); rotate(-5)
+        press(); rotate(1); press(); press()
+        require("classic.track", "First")
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.65)
+        require("classic.layer", "评分")
+        rotate(2)
+        require("classic.rating", "2 / 5")
+        capture("classic-rating")
+        press()
+        require("classic.layer", "详情")
+        capture("classic-details")
+        press()
+        require("classic.layer", "歌曲信息")
+        press(0.89, 0.5)
+        require("classic.track", "Second")
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.65)
+        require("classic.rating", "0 / 5")
+    }
+
+    func testUserPlaylistAndPausedHandoff() {
+        launch()
+        press(); rotate(1); press(); rotate(1); press()
+        require("classic.track", "Second")
+        press(0.5, 0.89)
+        press(); rotate(1)
+        require("classic.layer", "进度")
+        let position = element("classic.elapsed").label
+        device("shuffle")
+        let repeatButton = app.segmentedControls.firstMatch.buttons.element(boundBy: 1)
+        XCTAssertTrue(repeatButton.isSelected)
+        device("classic")
+        require("classic.track", "Second")
+        require("classic.layer", "进度")
+        require("classic.elapsed", position)
+
+        tap("app.settings")
+        let create = element("playlist.create")
+        for _ in 0..<4 where !create.isHittable { app.swipeUp() }
+        tap("playlist.create")
+        tap("playlist.title")
+        element("playlist.title").typeText("Pair")
+        tap("playlist.select.2"); tap("playlist.select.1")
+        capture("playlist-editor")
+        tap("playlist.save")
+        tap("app.done")
+        device("shuffle")
+        element("shuffle.voice").press(forDuration: 0.7)
+        require("shuffle.selection")
+        tap("shuffle.next")
+        XCTAssertEqual(element("shuffle.selection").value as? String, "Pair")
+        capture("shuffle-pair")
+        tap("shuffle.center")
+        device("classic")
+        require("classic.track", "Third")
+        require("classic.layer", "歌曲信息")
+        press(0.89, 0.5)
+        require("classic.track", "Second")
+        press(0.89, 0.5)
+        require("classic.track", "Third")
+    }
+    #endif
+}

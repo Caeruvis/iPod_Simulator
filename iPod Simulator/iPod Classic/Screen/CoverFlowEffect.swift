@@ -11,7 +11,6 @@ struct CoverFlowEffect: View {
 	@Environment(\.accessibilityReduceMotion) private var reduce_motion
 	@EnvironmentObject var menu_case: MenuCase
 	@EnvironmentObject var vm: MusicPlayerViewModel
-	@EnvironmentObject var menu_controller: MenuController
 
 	// Apple 未公开几何参数；这些值按 288 × 192 屏幕比例保留为可调估计值。
 	private let cover_size: CGFloat = 96
@@ -56,7 +55,15 @@ struct CoverFlowEffect: View {
 				.foregroundStyle(.gray)
 			} else {
 				ForEach(
-					Array(vm.albums.enumerated()),
+					Array(
+						vm.albums.enumerated()
+							.dropFirst(
+								max(
+									0,
+									selected_album_index
+										- 5
+								)
+							).prefix(11)),
 					id: \.element.id
 				) { index, album in
 					album_card(album, at: index)
@@ -65,16 +72,16 @@ struct CoverFlowEffect: View {
 		}
 		.frame(width: 288, height: 192)
 		.clipped()
-		.onAppear(perform: install_tap_action)
-		.onChange(of: vm.albums.count) { _, album_count in
-			guard album_count > 0 else {
-				menu_case.selected_index = 0
-				menu_case.is_cover_flow_album_open = false
-				return
-			}
-			menu_case.selected_index = menu_case.selected_index
-				.clamped(to: 0 ... album_count - 1)
-		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityIdentifier("classic.cover")
+		.accessibilityLabel(
+			vm.albums.indices.contains(selected_album_index)
+				? vm.albums[selected_album_index].name : ""
+		)
+		.accessibilityValue(
+			menu_case.is_cover_flow_album_open
+				? "歌曲 \(menu_case.cover_flow_song_index + 1)"
+				: "专辑")
 	}
 
 	@ViewBuilder
@@ -92,11 +99,14 @@ struct CoverFlowEffect: View {
 			album_front(album, is_selected: is_selected)
 				.opacity(is_open ? 0 : 1)
 
-			album_back(album)
-				.rotation3DEffect(
-					.degrees(180), axis: (x: 0, y: 1, z: 0)
-				)
-				.opacity(is_open ? 1 : 0)
+			if is_selected {
+				album_back(album)
+					.rotation3DEffect(
+						.degrees(180),
+						axis: (x: 0, y: 1, z: 0)
+					)
+					.opacity(is_open ? 1 : 0)
+			}
 		}
 		.frame(
 			width: is_open ? open_card_width : cover_size,
@@ -141,7 +151,7 @@ struct CoverFlowEffect: View {
 		-> some View
 	{
 		VStack(spacing: 0) {
-			artwork_view(album.artwork)
+			artwork_view(album)
 				.frame(width: cover_size, height: cover_size)
 				.overlay {
 					Rectangle()
@@ -154,7 +164,7 @@ struct CoverFlowEffect: View {
 					color: .black.opacity(0.42), radius: 3,
 					y: 2)
 
-			artwork_view(album.artwork)
+			artwork_view(album)
 				.frame(width: cover_size, height: cover_size)
 				.scaleEffect(x: 1, y: -1)
 				.mask {
@@ -222,29 +232,39 @@ struct CoverFlowEffect: View {
 				ScrollView {
 					LazyVStack(spacing: 0) {
 						ForEach(
-							Array(
+							album.song_indices
+								.indices,
+							id: \.self
+						) { row in
+							let index =
 								album
-									.song_indices
-									.enumerated()
-							), id: \.offset
-						) { list_index, song_index in
-							song_row(
-								vm.songs[
-									song_index
-								],
-								number:
-									list_index
-									+ 1,
-								is_selected:
-									list_index
-									== menu_case
-									.cover_flow_song_index
-							)
-							.id(list_index)
+								.song_indices[
+									row]
+							if vm.songs.indices
+								.contains(index) {
+								song_row(
+									vm.songs[
+										index
+									],
+									number:
+										row
+										+ 1,
+									is_selected:
+										row
+										== menu_case
+										.cover_flow_song_index
+								)
+								.id(row)
+							}
 						}
 					}
 				}
 				.scrollIndicators(.hidden)
+				.onAppear {
+					proxy.scrollTo(
+						menu_case.cover_flow_song_index,
+						anchor: .center)
+				}
 				.onChange(of: menu_case.cover_flow_song_index) {
 					_, new_index in
 					withAnimation(.linear(duration: 0.1)) {
@@ -301,66 +321,11 @@ struct CoverFlowEffect: View {
 		}
 	}
 
-	@ViewBuilder
-	private func artwork_view(_ artwork: UIImage?) -> some View
+	private func artwork_view(_ album: AlbumGroup) -> some View
 	{
-		if let artwork {
-			Image(uiImage: artwork)
-				.resizable()
-				.scaledToFill()
-				.clipped()
-		} else {
-			ZStack {
-				LinearGradient(
-					colors: [
-						Color(white: 0.86),
-						Color(white: 0.58)
-					],
-					startPoint: .top,
-					endPoint: .bottom
-				)
-				Image(systemName: "music.note")
-					.font(.system(size: 30, weight: .light))
-					.foregroundStyle(Color(white: 0.32))
-			}
+		let first = album.song_indices.first.flatMap {
+			vm.songs.indices.contains($0) ? vm.songs[$0] : nil
 		}
+		return TrackArtwork(song: first, size: cover_size)
 	}
-
-	private func install_tap_action()
-	{
-		menu_controller.on_tap_action = { _ in
-			guard vm.albums.indices.contains(selected_album_index)
-			else {
-				return
-			}
-			let album = vm.albums[selected_album_index]
-
-			if menu_case.is_cover_flow_album_open {
-				let list_index = menu_case.cover_flow_song_index
-					.clamped(
-						to: 0 ... album.song_indices
-							.count - 1)
-				vm.play_song(at: album.song_indices[list_index])
-				menu_case.navigate(to: .now_playing)
-			} else {
-				menu_case.cover_flow_song_index = 0
-				withAnimation(open_animation) {
-					menu_case.is_cover_flow_album_open =
-						true
-				}
-			}
-		}
-	}
-}
-
-#Preview {
-	let serial = Index()
-	let menu_case = MenuCase()
-	let menu_controller = MenuController(
-		serial: serial, menu_case: menu_case)
-
-	CoverFlowEffect()
-		.environmentObject(MusicPlayerViewModel())
-		.environmentObject(menu_case)
-		.environmentObject(menu_controller)
 }

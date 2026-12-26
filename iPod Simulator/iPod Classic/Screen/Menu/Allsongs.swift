@@ -1,118 +1,96 @@
-//
-//  Allsongs.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/9/9.
-//
-
 import SwiftUI
+import MusicKit
 
 struct Allsongs: View {
-	@EnvironmentObject var vm: MusicPlayerViewModel
-	@EnvironmentObject var serial: Index
-	@EnvironmentObject var menu_case: MenuCase
-	@EnvironmentObject var menu_controller: MenuController
+	@EnvironmentObject private var vm: MusicPlayerViewModel
+	@EnvironmentObject private var menu: MenuCase
+	let group: TrackGroup
 
 	var body: some View {
-		ScrollViewReader { proxy in
-			ScrollView {
-				LazyVStack(alignment: .leading, spacing: 0) {
-					ForEach(
-						Array(vm.songs.enumerated()),
-						id: \.offset
-					) { index, song in
-						SongRowView(
-							song: song,
-							is_selected: index
-								== serial
-								.selected_index
+		if group.indices.isEmpty {
+			ClassicEmpty()
+		} else {
+			ClassicRows(count: group.indices.count, capacity: 4) {
+				row in
+				let index = group.indices[row]
+				if vm.songs.indices.contains(index) {
+					let song = vm.songs[index]
+					HStack(spacing: 9) {
+						TrackArtwork(
+							song: song, size: 40)
+						VStack(
+							alignment: .leading,
+							spacing: 3
 						) {
-							serial.selected_index =
-								index
+							Text(song.name).font(
+								.system(
+									size:
+										15,
+									weight:
+										.medium
+								))
+							Text(
+								[
+									song
+										.artist,
+									song
+										.album
+								].filter {
+									!$0
+										.isEmpty
+								}.joined(
+									separator:
+										" · "
+								)
+							)
+							.font(.system(size: 12))
+							.opacity(0.78)
+						}.lineLimit(1)
+						Spacer(minLength: 0)
+						if index
+							== vm.current_song_index
+							&& vm.is_playing {
+							Image(
+								systemName:
+									"speaker.wave.2.fill"
+							).font(.caption)
 						}
-						.id(index)
-					}
-				}
-			}
-			.scrollIndicators(.hidden)
-			.onChange(of: serial.selected_index) {
-				_, selected_index in
-				withAnimation(.linear(duration: 0.1)) {
-					proxy.scrollTo(
-						selected_index, anchor: .center)
+						if row == menu.selected_index {
+							Image(
+								systemName:
+									"chevron.right"
+							).font(.caption)
+						}
+					}.padding(.horizontal, 9)
 				}
 			}
 		}
-		.onAppear {
-			serial.selected_index = 0
-
-			menu_controller.on_tap_action = { selected_index in
-				guard vm.songs.indices.contains(selected_index)
-				else {
-					return
-				}
-				vm.play_song(at: selected_index)
-				menu_case.navigate(to: .now_playing)
-			}
-		}
-		.frame(width: 288, height: 192)
 	}
 }
 
-struct SongRowView: View {
-	@EnvironmentObject var vm: MusicPlayerViewModel
-
-	let song: Song
-	let is_selected: Bool
-	let on_tap: () -> Void
+struct TrackArtwork: View {
+	let song: Song?
+	let size: CGFloat
 
 	var body: some View {
-		HStack(alignment: .top) {
-			if let cover = song.artwork {
-				Image(uiImage: cover)
-					.resizable()
-					.scaledToFill()
-					.frame(width: 40, height: 40)
-					.clipped()
-			} else {
-				Rectangle()
-					.fill(Color.gray)
-					.frame(width: 40, height: 40)
-			}
-
-			VStack(alignment: .leading, spacing: 4) {
-				Text(song.name)
-					.font(.body)
-					.foregroundColor(
-						is_selected ? .white : .black
-					)
-					.lineLimit(1)
-					.truncationMode(.tail)
-				Text("\(song.artist) - \(song.album)")
-					.font(.caption)
-					.foregroundColor(
-						is_selected ? .white : .black
-					)
-					.lineLimit(1)
-					.truncationMode(.tail)
-			}
-
-			Spacer()
-
-			if is_selected {
-				Image(systemName: "chevron.right")
-					.foregroundColor(.white)
+		ZStack {
+			LinearGradient(
+				colors: [
+					Color(white: 0.9), Color(white: 0.64)
+				],
+				startPoint: .topLeading,
+				endPoint: .bottomTrailing)
+			Image(systemName: "music.note").font(
+				.system(size: size * 0.48)
+			).foregroundStyle(Color(white: 0.38))
+			if let image = song?.artwork {
+				Image(uiImage: image).resizable().scaledToFill()
+			} else if let artwork = song?.musicItem?.artwork {
+				ArtworkImage(artwork, width: size, height: size)
 			}
 		}
-		.padding(.horizontal)
-		.frame(height: 48)
-		.background(
-			is_selected
-				? AnyView(
-					LinearGradient(
-						colors: [.skyblue, .blue],
-						startPoint: .top,
-						endPoint: .bottom))
-				: AnyView(Color.white))
+		.frame(width: size, height: size)
+		.clipped()
+		.accessibilityHidden(true)
 	}
 }

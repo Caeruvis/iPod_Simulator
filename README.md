@@ -1,59 +1,74 @@
 # iPod Simulator
 
-一个 **iPod模拟器**，用于在iOS、iPadOS和基于Arm的macOS环境中还原各类型 iPod 的操作体验。
+在 **iPhone、iPad 和 Apple Silicon Mac** 上操作 **iPod Classic、iPod Shuffle 4 和 iPod nano 6**。三种机型共用一条音乐队列，切换机型可以继续听同一首歌。应用默认使用本地媒体。
 
----
+## 运行与导入
 
-## 操作说明
+1. 用 **Xcode 26.3** 或兼容的工具链打开 [iPod Simulator.xcodeproj](iPod%20Simulator.xcodeproj)，选择 `iPod Simulator` 方案。工程使用 **Swift 6** 语言模式，资源清理用到 **Swift 6.2** 的 [isolated deinit](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0371-isolated-synchronous-deinit.md)。部署目标为 **iOS 18、iPadOS 18、macOS 15** 或更高版本。
+2. 选模拟器、签名后的实体设备或 `My Mac (Mac Catalyst)`，运行应用。点击右上角齿轮进入**应用设置**，切换机型、机身颜色、深色模式、触感、提示音和 Shuffle 语音播报。
+3. 在**曲库与媒体 → 从文件导入**中选择音乐、有声读物、Podcast、照片或视频。可多选。应用复制文件到自己的 `Documents/Media/`，遇到同名文件会加序号。导入音频会重新加载本地曲库并停止原播放。首次安装没有示例歌曲，设备提示音不计入曲库。
+4. 在**新建本地播放列表**中输入名称，依次点选曲目。行尾的序号就是播放顺序。评分、列表、播客及有声读物的进度保存在本机。相同标题用文件标识或 MusicKit 曲目标识区分。
 
-**iPod Classic**: https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1195_ipod_classic_160gb_user_guide.pdf
+导入常用格式包括 MP3、M4A、M4B、WAV、FLAC、JPEG、PNG、HEIC、MP4 和 MOV。能否解码取决于文件内容与系统支持。读取失败时可在设置中重试。若正在播放 A 而 B 无法解码，播放状态仍属于 A，界面会提示 B 的错误。
 
-**iPod Shuffle(第四代)**: https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1550_ipod_shuffle_2015_user_guide.pdf
+## 操作
 
-**iPod Nano(第六代)**: https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf
+| 机型 | 基本操作 | 返回和切换 |
+| --- | --- | --- |
+| [Classic 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1195_ipod_classic_160gb_user_guide.pdf) | 沿转盘旋转，中心键选择。左右切歌，下方播放或暂停。 | MENU 逐级返回，保留父菜单的选中行、专辑和照片位置。 |
+| [Shuffle 4 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1550_ipod_shuffle_2015_user_guide.pdf) | 顶部选择随机、重复或 OFF。圆环控制切歌和音量，中央键播放或暂停。 | 中央键长按约 **2 秒** 锁定或解锁。拖出按键、切 OFF 或离开机型会取消手势。 |
+| [nano 6 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf) | 左右滑动主屏幕，点按图标打开应用。顶部侧键调音量。 | 左上箭头退一级，机身顶部的主页键返回原图标页。 |
 
----
+### Classic
 
-## TOFIX:
+- **音乐 → 歌曲** 中选一首歌。播放页短按中心键在歌曲信息、进度、音量间循环。信息层转动不会切歌，进度层每格 **5 秒**，暂停时定位仍暂停。本地音量每格 **5%**。
+- 在播放页长按中心键 **0.5 秒** 进入评分，转动可选 **0 至 5 星**。再按中心键查看详情和返回信息层。设置中打开“评分与详情”后，五层可直接循环。没有歌词时显示曲目资料。
+- **Cover Flow** 里转动选择专辑，中心键打开曲目，再转动选择并确认。播放列表、艺人、专辑、类型、作曲者、有声读物、Podcast 都按所选分组建立队列。随机播放歌曲保留在根菜单。
+- **设置** 中的随机、重复和本地音量限制影响实际播放。背光改变模拟屏亮度，均衡器仅显示预设值。语言切换作用于 Classic 菜单，应用设置仍使用中文。
 
-- [x] Classic 高光选择与实际选择索引不匹配
-- [x] Classic 全屏照片返回位置异常
-- [x] Classic 标题滚动异常
-- [x] Shuffle 长按按钮异常
-- [x] Shuffle 朗读文字异常
-- [x] Classic & Shuffle 按钮震动异常
-- [x] Classic & Shuffle 切换Shuffle后选择Tag异常
+### Shuffle 4
 
----
+- 单击语音键读出曲名、艺人，双击读电量。按住 **0.5 秒** 听到提示音并进入列表选择。先显示并播报当前列表，再按语音键或下一首轮换，上一首反向选择，中央键确认。**7 秒** 无操作则退出并保留原队列。可分别关闭播报和提示音。
+- 左右键按住 **0.45 秒** 后在本曲内连续快退、快进。短按上一首时，已播放超过 **10 秒** 会回到本曲开头。加减键支持单步和按住连续调节，松开不会补一次短按。
+- 低电量提醒跟随当前档位。提示音使用独立播放器，播报期间会降低本地音乐音量，结束或中断后恢复。
 
-## TODO:
+### nano 6
 
-* Simulator 接入Apple Music API
-* Classic 进入和返回动画
-- [x] Classic Cover Flow 动画
-* Classic 音乐菜单下补完
-* Classic 正在播放界面中心按钮功能补完
-* Classic 正在播放界面滚轮功能补完
-* Classic 设置界面
-* Shuffle 长按按钮切换音乐列表
-* Shuffle 长按下一首/上一首的快进/快退
-* Shuffle 长按加/减音量
-* 设置界面 UI更换
+| 主屏 | 应用 | 可用操作 |
+| --- | --- | --- |
+| 第一页 | 音乐、正在播放、时钟、照片 | 浏览分组，选曲、拖动进度和调音量。时钟包含世界时间、秒表和倒计时。照片支持网格、大图和双向滑动。 |
+| 第二页 | 设置、收音机、健身、Genius 混曲 | 修改播放与外观偏好。**模拟 FM** 可调频、收藏和播放调频底噪。**模拟 Genius** 只按当前曲库的艺人、专辑或类型生成队列。 |
+| 第三页 | Podcast、语音备忘录 | 按节目和单集选择本地播客并续播。授权后可录音、停止、回放和确认删除。录音存放在 `Documents/Voice Memos/`。 |
 
-* Nano UI及功能
-* Nano 图标
-* Nano 点击功能
-* Nano FM收听机
-* Nano 运动计步数（调用健康数据）
-* Nano Genius混曲
-* Nano Podcast
-* Nano 时钟
-* Nano 照片
-* Nano 语音备忘录
+**健身** 使用 [Core Motion 计步器](https://developer.apple.com/documentation/coremotion/cmpedometer)，首次查询需用户点按。无传感器或未获授权时显示具体状态。开始步行前可调整体重，默认 **60 kg**。热量按中速平地步行的 **3.8 MET**、体重和运动小时数估算，依据[活动能耗汇编第 17190 项](https://pacompendium.com/walking/)及 [MET 能耗换算](https://pmc.ncbi.nlm.nih.gov/articles/PMC9453687/)。
 
----
+## Apple Music
+
+范围是**已授权的个人曲库**。应用通过 [MusicAuthorization](https://developer.apple.com/documentation/musickit/musicauthorization) 请求许可，以 [MusicLibraryRequest](https://developer.apple.com/documentation/musickit/musiclibraryrequest) 分页读取歌曲、艺人、专辑、封面和列表，用 [ApplicationMusicPlayer](https://developer.apple.com/documentation/musickit/applicationmusicplayer) 播放。没有全目录搜索。
+
+1. 为运行目标选择正确的团队和签名。按 [Apple 的配置说明](https://developer.apple.com/help/account/services/musickit) 在实际 App ID 的 App Services 中启用 **MusicKit**。本地临时签名仅用于离线验证。
+2. 在应用设置中选择“授权并读取 Apple Music”。拒绝时保留本地访问，已授权但为空和读取失败会分别显示。可随时切回本地曲库。
+3. Apple Music 使用设备系统音量。实体 iPhone 和 iPad 显示 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview) 控件，Mac 和模拟器显示系统音量提示。本地音量限制作用于本地音乐。
+
+## 开发与测试
+
+- `Models/MusicPlayerFunction.swift` 负责共享播放状态，`PlaybackQueue.swift` 维护队列和历史。`MediaLibrary.swift` 读取本地文件，`PersonalMusic.swift` 隔离 MusicKit。元数据读取使用 [AVFoundation 异步加载](https://developer.apple.com/documentation/avfoundation/loading-media-data-asynchronously)，状态更新遵循 [Swift 并发与主执行器隔离](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/)。
+- `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
+- 自动测试要求 Xcode、Python 3、FFmpeg 和 ffprobe。模拟器回归、界面测试使用已启动的模拟器。下列命令在仓库根目录执行，将 `SIMULATOR_UDID` 设为实际设备标识。
+
+```sh
+xcrun simctl list devices booted
+python3 tools/run-review-regressions.py --device "$SIMULATOR_UDID"
+python3 tools/run-review-regressions.py --mac-catalyst
+python3 tools/run-ui-regressions.py --device "$SIMULATOR_UDID"
+python3 tools/run-ui-regressions.py --device "$SIMULATOR_UDID" --media
+python3 tools/format-swift.py --check
+```
+
+**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测优先路径。
+
+**人工验收** 仍需在实际授权的设备上检查 Apple Music 读取与播放、真实外放与语音、实体触感、运动计步以及[麦克风录音](https://developer.apple.com/documentation/avfaudio/avaudiorecorder)。自动测试对账号授权和传感器数据使用可控的测试输入。
 
 ## License
 
-MIT License © 2025 Caerulues
-
+[MIT License](LICENSE)

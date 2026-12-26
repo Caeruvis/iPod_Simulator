@@ -10,12 +10,16 @@ struct MarqueeLayout {
 	init(
 		text: String, text_width: CGFloat, character_width: CGFloat,
 		container_width: CGFloat, time: TimeInterval, speed: CGFloat,
-		delay: TimeInterval, character_limit: Int
+		delay: TimeInterval, character_limit: Int,
+		scrollOverflow: Bool = false
 	)
 	{
 		needs_scrolling =
-			text.contains_cjk
-			? text.count > 7 : text.utf16.count > character_limit
+			(text.contains_cjk
+				? text.count > 7
+				: text.utf16.count > character_limit)
+			|| (scrollOverflow && container_width > 0
+				&& text_width > container_width)
 		let scroll_duration = (text_width + 30) / speed
 		let cycle_duration = scroll_duration + delay
 		let position =
@@ -28,7 +32,7 @@ struct MarqueeLayout {
 			? -CGFloat(position) * speed : 0
 		fade_fraction =
 			container_width > 0
-			? character_width * 3 / container_width : 0
+			? min(0.45, character_width * 3 / container_width) : 0
 	}
 }
 

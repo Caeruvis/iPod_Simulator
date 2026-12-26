@@ -1,526 +1,1074 @@
-//
-//  MusicPlayerFunction.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/6.
-//
-
-import SwiftUI
 import AVFoundation
+import Combine
 import MediaPlayer
 import MusicKit
-import Foundation
 import UIKit
 
-// MARK: - Playback Mode
-
-enum PlaybackMode: CaseIterable {
-	case repeat_all, repeat_one, shuffle
-
-	var icon_name: String {
-		switch self {
-		case .repeat_all:
-			return "repeat"
-		case .repeat_one:
-			return "repeat.1"
-		case .shuffle:
-			return "shuffle"
-		}
-	}
-
-	mutating func toggle()
-	{
-		let all_cases = Self.allCases
-		if let current_index = all_cases.firstIndex(of: self) {
-			self = all_cases[(current_index + 1) % all_cases.count]
-		}
-	}
-}
-
-// MARK: - Song Model
-
-struct Song: Identifiable {
-	let id = UUID()
-	let name: String
-	let artist: String
-	let file_name: String
-	let duration: TimeInterval
-	var artwork: UIImage?
-	var album: String = ""
-
-	// MARK: Load Single Song Metadata
-	static func load(from file_name: String) async -> Song?
-	{
-		guard
-			let url = Bundle.main.url(
-				forResource: file_name, withExtension: nil)
-		else {
-			return nil
-		}
-		let asset = AVAsset(url: url)
-
-		var title = file_name
-		var artist = "Unknown"
-		let duration = asset.duration.seconds
-		var artwork: UIImage? = nil
-		var album: String = ""
-
-		do {
-			let metadata = try await asset.load(.commonMetadata)
-			for item in metadata {
-				if item.commonKey?.rawValue == "title",
-					let value = item.value as? String {
-					title = value
-				} else if item.commonKey?.rawValue == "artist",
-					let value = item.value as? String {
-					artist = value
-				} else if item.commonKey?.rawValue
-					== "albumName",
-					let value = item.value as? String {
-					album = value
-				} else if item.commonKey?.rawValue == "artwork",
-					let data = item.dataValue,
-					let image = UIImage(data: data) {
-					artwork = image
-				}
-			}
-		} catch {
-			print("\u{274C} Metadata loading failed: \(error)")
-		}
-
-		return Song(
-			name: title, artist: artist, file_name: file_name,
-			duration: duration, artwork: artwork,
-			album: album)
-	}
-
-	// MARK: Load All Songs in Bundle
-	static func load_all_songs() async -> [Song]
-	{
-		var result: [Song] = []
-		let supported_extensions = [
-			"mp3", "m4a", "aiff", "aac", "movpkg"
-		]
-
-		if let path = Bundle.main.resourcePath {
-			let files = try? FileManager.default
-				.contentsOfDirectory(atPath: path)
-			let audio_files =
-				files?.filter {
-					supported_extensions.contains(
-						URL(fileURLWithPath: $0)
-							.pathExtension
-							.lowercased())
-				} ?? []
-
-			for file in audio_files {
-				if let song = await Song.load(from: file) {
-					result.append(song)
-				}
-			}
-		}
-		return result
-	}
-}
-
-// MARK: - Album Model
-
-struct AlbumGroup: Identifiable {
-	let id = UUID()
-	let name: String
-	let artist: String
-	let artwork: UIImage?
-	let song_indices: [Int]
-}
-
-// MARK: - Music Player ViewModel
-
-class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
-
-	// MARK: - Environment & State
-	@EnvironmentObject var menu_stack: MenuCase
-	@EnvironmentObject var serial: Index
-	@StateObject var menu_case = MenuCase()
+@MainActor
+final class MusicPlayerViewModel: NSObject, ObservableObject,
+	AVAudioPlayerDelegate
+{
 	@Published var songs: [Song] = [] {
+		willSet {
+			resetPlayback()
+		}
 		didSet {
-			shuffle_queue.removeAll()
-			generate_albums()
-			generate_artists_list()
-			if songs.isEmpty {
-				reset_playback()
+			catalog.removeAll()
+			albums = AlbumGrouping.make_albums(from: songs)
+			artists = Array(Set(songs.map(\.artist))).sorted()
+			allTracks = .all(songs)
+			artworkIndices = songs.indices.filter {
+				songs[$0].hasArtwork
 			}
+			queue = PlaybackQueue(group: allTracks, cursor: 0)
+			duration = max(0, current_song?.duration ?? 1)
+			current_time = resumePosition(for: current_song)
+			libraryState = songs.isEmpty ? .empty : .ready
 		}
 	}
-	@Published var current_song_index = 0
-	@Published var is_playing = false
-	@Published var current_time: TimeInterval = 0
-	@Published var duration: TimeInterval = 1
-	@Published var playback_mode: PlaybackMode = .repeat_all
-	@Published var show_playlist = false
-	@Published var current_index: Int = 0
-	@Published var is_ducked = false
-	@Published var current_volume: Float = 1.0
-	@Published var is_speech_active = false
-	@Published var artists: [String] = []
 	@Published private(set) var albums: [AlbumGroup] = []
-	var is_ducked_by_speech: Bool = false
+	@Published private(set) var artists: [String] = []
+	@Published private(set) var playlists: [TrackGroup] = []
+	@Published private(set) var pictures: [URL] = []
+	@Published private(set) var videos: [URL] = []
+	@Published private(set) var source: LibrarySource = .local
+	@Published private(set) var libraryState: LibraryState = .empty
+	@Published private(set) var libraryRevision = 0
+	@Published private(set) var authorization: MusicAuthorization.Status
+	@Published private(set) var importing = false
+	@Published var notice: String?
+	@Published var playbackError: String?
+	@Published var show_playlist = false
+	@Published private(set) var queue = PlaybackQueue(
+		group: .all([]), cursor: 0)
+	@Published var current_song_index = 0
+	@Published private(set) var is_playing = false
+	@Published var current_time: TimeInterval = 0
+	@Published private(set) var duration: TimeInterval = 1
+	@Published private(set) var preparing = false
+	@Published private(set) var is_ducked = false
+	@Published private(set) var current_volume: Float = 0.8
+	@Published private(set) var volumeLimit: Float = 1
+	@Published private(set) var ratings: [String: Int] = [:]
+	@Published var shuffleEnabled = false {
+		didSet {
+			if oldValue != shuffleEnabled {
+				queue.resetOrder()
+			}
+			defaults?.set(shuffleEnabled, forKey: "play.shuffle")
+			applyModes()
+		}
+	}
+	@Published var repeatMode: RepeatMode = .all {
+		didSet {
+			if oldValue != repeatMode {
+				queue.resetOrder()
+			}
+			defaults?.set(
+				repeatMode.rawValue, forKey: "play.repeat")
+			applyModes()
+		}
+	}
 
-	// MARK: - Player & Timer
-	var player: AVAudioPlayer?
-	var timer: Timer?
-	private var shuffle_queue: [Int] = []
+	private(set) var allTracks: TrackGroup = .all([])
+	private(set) var artworkIndices: [Int] = []
+	private(set) var player: AVAudioPlayer?
+	private(set) var timer: Timer?
+	private var accessTask: Task<Void, Never>?
+	private var libraryTask: Task<Void, Never>?
+	private var musicTask: Task<Void, Never>?
+	private var fadeTask: Task<Void, Never>?
+	private var musicPrepared = false
+	private var resumePoints: [String: Double] = [:]
+	private var savedLists: [SavedPlaylist] = []
+	private var catalog: [MusicCategory: [TrackGroup]] = [:]
+	private let defaults: UserDefaults?
+	private let media: LocalMedia
+	private let apple: PersonalMusic
+	private var remoteTargets: [(MPRemoteCommand, Any)] = []
+	private var interruptionObserver: NSObjectProtocol?
 
-	// MARK: - Initialization
 	override convenience init()
 	{
-		self.init(load_library: true)
+		self.init(load_library: true, defaults: .standard)
 	}
 
-	init(load_library: Bool)
+	init(
+		load_library: Bool, defaults: UserDefaults? = nil,
+		media: LocalMedia = .current, service: PersonalMusic? = nil
+	)
 	{
+		let provider = service ?? AppleMusicService()
+		self.apple = provider
+		self.authorization = provider.authorization
+		self.media = media
+		self.defaults = defaults
 		super.init()
+		if let defaults {
+			shuffleEnabled = defaults.bool(forKey: "play.shuffle")
+			repeatMode =
+				RepeatMode(
+					rawValue: defaults.string(
+						forKey: "play.repeat") ?? "")
+				?? .all
+			ratings =
+				defaults.dictionary(forKey: "play.ratings")
+				as? [String: Int] ?? [:]
+			resumePoints =
+				defaults.dictionary(forKey: "play.positions")
+				as? [String: Double] ?? [:]
+			if let data = defaults.data(forKey: "library.playlists") {
+				savedLists =
+					(try? JSONDecoder().decode(
+						[SavedPlaylist].self, from: data
+					)) ?? []
+			}
+			let savedVolume =
+				defaults.object(forKey: "play.volume") as? Float
+				?? 0.8
+			setLimit(
+				defaults.object(forKey: "play.limit") as? Float
+					?? 1)
+			setVolume(savedVolume)
+		}
 		if load_library {
-			configure_audio_session()
+			installAudioEvents()
 			load_songs()
 		}
 	}
 
-	// MARK: - Volume Control
-	func duck_music_volume(by_speech: Bool = false)
+	isolated deinit
 	{
-		guard let player = player, !is_ducked else {
+		accessTask?.cancel()
+		libraryTask?.cancel()
+		musicTask?.cancel()
+		fadeTask?.cancel()
+		timer?.invalidate()
+		if let interruptionObserver {
+			NotificationCenter.default.removeObserver(
+				interruptionObserver)
+		}
+		for (command, target) in remoteTargets {
+			command.removeTarget(target)
+		}
+	}
+
+	var current_song: Song? {
+		songs.indices.contains(current_song_index)
+			? songs[current_song_index] : nil
+	}
+	var hasSelection: Bool { player != nil || musicPrepared || preparing }
+	var currentRating: Int { current_song.flatMap { ratings[$0.id] } ?? 0 }
+	var playback_mode: PlaybackMode {
+		get {
+			shuffleEnabled
+				? .shuffle
+				: (repeatMode == .one
+					? .repeat_one : .repeat_all)
+		}
+		set {
+			shuffleEnabled = newValue == .shuffle
+			repeatMode = newValue == .repeat_one ? .one : .all
+		}
+	}
+	var choices: [TrackGroup] {
+		guard !songs.isEmpty else {
+			return []
+		}
+		var lists =
+			[allTracks] + playlists.filter { !$0.indices.isEmpty }
+		if !queue.group.indices.isEmpty
+			&& !lists.contains(where: { $0.id == queue.group.id }) {
+			lists.append(queue.group)
+		}
+		return lists
+	}
+
+	func groups(_ category: MusicCategory) -> [TrackGroup]
+	{
+		if let cached = catalog[category] {
+			return cached
+		}
+		let groups = category.groups(
+			in: songs, albums: albums, playlists: playlists)
+		catalog[category] = groups
+		return groups
+	}
+
+	func rate(_ value: Int)
+	{
+		guard let song = current_song else {
 			return
 		}
-		current_volume = player.volume
-		player.setVolume(0.1, fadeDuration: 0.4)
-		is_ducked = true
-		is_ducked_by_speech = by_speech
+		ratings[song.id] = min(5, max(0, value))
+		defaults?.set(ratings, forKey: "play.ratings")
 	}
 
-	func restore_music_volume()
+	func savePlaylist(name: String, indices: [Int])
 	{
-		guard let player = player, is_ducked else {
+		let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+		let ids = indices.filter(songs.indices.contains).map {
+			songs[$0].id
+		}
+		guard source == .local, !title.isEmpty, !ids.isEmpty else {
 			return
 		}
-		player.setVolume(current_volume, fadeDuration: 0.4)
-		is_ducked = false
-		is_ducked_by_speech = false
+		let list = SavedPlaylist(name: title, tracks: ids)
+		savedLists.append(list)
+		playlists.append(list.resolve(songs))
+		catalog[.playlists] = nil
+		defaults?.set(
+			try? JSONEncoder().encode(savedLists),
+			forKey: "library.playlists")
 	}
 
-	// MARK: - Audio Session
-	private func configure_audio_session()
-	{
-		do {
-			try AVAudioSession.sharedInstance().setCategory(
-				.playback, mode: .default)
-			try AVAudioSession.sharedInstance().setActive(true)
-		} catch {
-			print("音频会话配置失败: \(error)")
-		}
-	}
-
-	// MARK: - Remote Command Center
-	private func setup_remote_command_center()
-	{
-		let command_center = MPRemoteCommandCenter.shared()
-		command_center.playCommand.addTarget { [weak self] _ in
-			guard let self, self.current_song != nil,
-				let player = self.player
-			else {
-				return .commandFailed
-			}
-			player.play()
-			self.is_playing = true
-			self.start_timer()
-			self.update_now_playing_info()
-			return .success
-		}
-		command_center.pauseCommand.addTarget { [weak self] _ in
-			self?.player?.pause()
-			self?.is_playing = false
-			self?.stop_timer()
-			self?.update_now_playing_info()
-			return .success
-		}
-		command_center.nextTrackCommand.addTarget { [weak self] _ in
-			self?.next_song()
-			return .success
-		}
-		command_center.previousTrackCommand.addTarget { [weak self] _ in
-			self?.previous_song()
-			return .success
-		}
-		command_center.changePlaybackPositionCommand.addTarget {
-			[weak self] event in
-			guard
-				let event = event
-					as? MPChangePlaybackPositionCommandEvent
-			else {
-				return .commandFailed
-			}
-			self?.seek(to: event.positionTime)
-			self?.update_now_playing_info()
-			return .success
-		}
-	}
-
-	// MARK: - Songs Loading
 	func load_songs()
 	{
-		configure_audio_session()
-		Task {
-			let loaded = await Song.load_all_songs()
-			await MainActor.run {
-				self.songs = loaded
-				self.load_current_song()
+		load(.local)
+	}
+	func retry()
+	{
+		load(source)
+	}
+
+	func checkAuthorization()
+	{
+		authorization = apple.authorization
+		if source == .appleMusic && authorization != .authorized {
+			load(.local)
+			notice = "Apple Music 访问权限已关闭，已切回本地。"
+		}
+	}
+
+	/// A denied request leaves the current local queue and playback untouched.
+	func load(_ target: LibrarySource, requestAccess: Bool = false)
+	{
+		accessTask?.cancel()
+		accessTask = nil
+		if target == .appleMusic {
+			authorization = apple.authorization
+			if authorization != .authorized {
+				// Keep a pending local scan alive until access is granted.
+				accessTask = Task { [weak self, apple] in
+					let status =
+						requestAccess
+							&& apple.authorization
+								== .notDetermined
+						? await apple.requestAccess()
+						: apple.authorization
+					guard !Task.isCancelled, let self else {
+						return
+					}
+					self.authorization = status
+					guard status == .authorized else {
+						self.checkAuthorization()
+						self.notice =
+							"Apple Music "
+							+ status.title
+							+ "，可继续使用本地曲库。"
+						return
+					}
+					self.startReading(target)
+				}
+				return
+			}
+		}
+		startReading(target)
+	}
+
+	private func startReading(_ target: LibrarySource)
+	{
+		libraryTask?.cancel()
+		beginLoad(target)
+		libraryTask = Task { [weak self, apple, media] in
+			guard !Task.isCancelled else {
+				return
+			}
+			do {
+				let data: LibrarySnapshot
+				if target == .local {
+					data = try await media.load()
+				} else {
+					data = try await apple.library()
+				}
+				guard !Task.isCancelled else {
+					return
+				}
+				self?.install(data, source: target)
+			} catch {
+				guard !Task.isCancelled else {
+					return
+				}
+				self?.libraryState = .failed(
+					target == .local
+						? "本地曲库读取失败"
+						: "Apple Music 曲库读取失败")
+				self?.notice = error.localizedDescription
 			}
 		}
 	}
 
-	func generate_artists_list()
+	func waitForLibrary() async
 	{
-		let all_artists = songs.map { $0.artist }
-		let unique_artists = Set(all_artists)
-		artists = Array(unique_artists).sorted()
+		await accessTask?.value
+		await libraryTask?.value
+	}
+	func waitForPlayback() async
+	{
+		await musicTask?.value
 	}
 
-	private func generate_albums()
+	private func beginLoad(_ target: LibrarySource)
 	{
-		albums = AlbumGrouping.make_albums(from: songs)
+		notice = nil
+		playbackError = nil
+		songs = []
+		setSource(target)
+		playlists = []
+		libraryState = .loading
+		libraryRevision += 1
 	}
 
-	// MARK: - Current Song
-	var current_song: Song? {
-		guard songs.indices.contains(current_song_index) else {
-			return nil
+	func install(_ data: LibrarySnapshot, source: LibrarySource)
+	{
+		songs = data.songs
+		setSource(source)
+		playbackError = nil
+		if source == .local {
+			pictures = data.pictures
+			videos = data.videos
+			playlists =
+				savedLists.map { $0.resolve(songs) }
+				+ data.playlists
+		} else {
+			playlists = data.playlists
 		}
-		return songs[current_song_index]
+		notice = data.warning
+		libraryRevision += 1
 	}
 
-	@discardableResult
-	private func prepare_song_selection() -> Bool
+	func importFiles(_ urls: [URL], kind: MediaKind) async
 	{
-		guard !songs.isEmpty else {
-			reset_playback()
-			return false
+		guard !importing, !urls.isEmpty else {
+			return
 		}
-		if !songs.indices.contains(current_song_index) {
-			current_song_index = 0
-			current_index = 0
+		importing = true
+		defer {
+			importing = false
 		}
-		return true
+		do {
+			let skipped = try await media.importFiles(
+				urls, kind: kind)
+			if skipped.count < urls.count {
+				if kind == .photo || kind == .video {
+					let data = try await media.load()
+					pictures = data.pictures
+					videos = data.videos
+				} else {
+					load(.local)
+					await waitForLibrary()
+				}
+			}
+			if !skipped.isEmpty {
+				notice = "\(skipped.count) 个文件未导入，请检查格式和访问权限。"
+			}
+		} catch {
+			notice = error.localizedDescription
+		}
 	}
 
-	private func reset_playback()
+	private func resetPlayback()
 	{
-		timer?.invalidate()
-		timer = nil
+		cancelFade()
+		savePosition()
+		cancelMusic()
+		stopTimer()
 		player?.stop()
 		player = nil
 		current_song_index = 0
-		current_index = 0
 		current_time = 0
 		duration = 1
 		is_playing = false
 		is_ducked = false
-		is_ducked_by_speech = false
-		shuffle_queue.removeAll()
-		MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+		if source == .local && interruptionObserver != nil {
+			MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+		}
 	}
 
-	func load_current_song()
+	private func normalize() -> Bool
 	{
-		stop_timer()
-		guard prepare_song_selection(), let song = current_song else {
-			return
+		guard !songs.isEmpty else {
+			resetPlayback()
+			return false
 		}
-		guard
-			let url = Bundle.main.url(
-				forResource: song.file_name, withExtension: nil)
+		if !songs.indices.contains(current_song_index) {
+			current_song_index = 0
+		}
+		if queue.index != current_song_index {
+			queue = PlaybackQueue(
+				group: allTracks, cursor: current_song_index)
+		}
+		return true
+	}
+
+	@discardableResult
+	func load_current_song() -> Bool
+	{
+		guard normalize() else {
+			return false
+		}
+		return select(queue, play: false)
+	}
+
+	@discardableResult
+	func play_song(at index: Int) -> Bool
+	{
+		play(allTracks, position: index)
+	}
+
+	@discardableResult
+	func play(_ group: TrackGroup, position: Int = 0) -> Bool
+	{
+		guard group.indices.indices.contains(position),
+			group.indices.allSatisfy(songs.indices.contains)
 		else {
-			return
+			return false
 		}
-
-		do {
-			player = try AVAudioPlayer(contentsOf: url)
-			player?.delegate = self
-			duration = player?.duration ?? 1
-			current_time = 0
-			player?.prepareToPlay()
-
-			DispatchQueue.main.async {
-				if self.is_ducked && !self.is_ducked_by_speech {
-					self.player?.volume = 0.2
-				} else {
-					self.player?.volume =
-						self.current_volume
-				}
+		let next = PlaybackQueue(group: group, cursor: position)
+		if next.index == current_song_index,
+			current_song?.allowsResume == true,
+			player != nil, queue.group == group {
+			if !is_playing {
+				play_pause()
 			}
-		} catch {
-			print("\u{274C} Audio load failed: \(error)")
+			return is_playing
 		}
+		return select(next, play: true)
 	}
 
-	// MARK: - Playback Controls
-	func play_song(at index: Int)
+	private func select(
+		_ next: PlaybackQueue, play: Bool, restart: Bool = false
+	) -> Bool
 	{
-		guard songs.indices.contains(index) else {
-			return
+		guard let index = next.index, songs.indices.contains(index)
+		else {
+			return false
 		}
+		let song = songs[index]
+		cancelFade()
+		playbackError = nil
+		if source == .appleMusic {
+			prepareMusic(next, play: play)
+			return true
+		}
+
+		// Prepare the candidate before publishing any selection. A bad file
+		// cannot take ownership of the previous song's player or timer.
+		guard let url = song.url,
+			let candidate = try? AVAudioPlayer(contentsOf: url),
+			candidate.duration > 0, candidate.prepareToPlay()
+		else {
+			playbackError = "无法解码「\(song.name)」"
+			return false
+		}
+		candidate.volume = effectiveVolume
+		candidate.currentTime =
+			restart
+			? 0 : min(resumePosition(for: song), candidate.duration)
+		let wasPlaying = player?.isPlaying == true
+		if play && !wasPlaying {
+			activatePlaybackSession()
+		}
+		player?.pause()
+		if play && !candidate.play() {
+			if wasPlaying {
+				is_playing = player?.play() == true
+			}
+			if !is_playing {
+				stopTimer()
+			}
+			playbackError = "无法播放「\(song.name)」"
+			publishNowPlaying()
+			return false
+		}
+		savePosition()
+		stopTimer()
+		player?.stop()
+		player = candidate
+		candidate.delegate = self
+		queue = next
 		current_song_index = index
-		current_index = index
-		load_current_song()
-		play_from_beginning()
+		duration = candidate.duration
+		current_time = candidate.currentTime
+		is_playing = candidate.isPlaying
+		if is_playing {
+			startTimer()
+		}
+		publishNowPlaying()
+		return true
 	}
 
 	func play_pause()
 	{
-		guard prepare_song_selection() else {
+		if is_playing || preparing {
+			pause()
 			return
 		}
-		guard let player = player else {
+		guard normalize() else {
 			return
 		}
-		if player.isPlaying {
-			player.pause()
-			stop_timer()
+		playbackError = nil
+		if source == .appleMusic {
+			if musicPrepared {
+				resumeMusic()
+			} else {
+				prepareMusic(
+					queue, play: true,
+					startTime: current_time < duration
+						? current_time : 0)
+			}
+			return
+		}
+		guard let player else {
+			_ = select(queue, play: true)
+			return
+		}
+		activatePlaybackSession()
+		if current_time >= duration {
+			seek(to: 0)
+		}
+		is_playing = player.play()
+		if is_playing {
+			startTimer()
 		} else {
-			try? AVAudioSession.sharedInstance().setActive(true)
-			UIApplication.shared.beginReceivingRemoteControlEvents()
-			player.play()
-			start_timer()
+			playbackError = "当前曲目无法播放"
 		}
-		is_playing = player.isPlaying
-		update_now_playing_info()
+		publishNowPlaying()
+	}
+
+	func pause()
+	{
+		cancelFade()
+		if preparing {
+			cancelMusic()
+			stopTimer()
+		}
+		if musicPrepared {
+			apple.pause()
+			syncMusic()
+		}
+		player?.pause()
+		if let player {
+			current_time = player.currentTime
+		}
+		is_playing = false
+		if !musicPrepared {
+			stopTimer()
+		}
+		savePosition()
+		publishNowPlaying()
 	}
 
 	func play_from_beginning()
 	{
-		guard prepare_song_selection() else {
+		guard normalize() else {
 			return
 		}
-		update_now_playing_info()
-		player?.currentTime = 0
-		current_time = 0
-		player?.play()
-		is_playing = true
-		start_timer()
+		if player == nil && !musicPrepared {
+			_ = select(queue, play: true, restart: true)
+			return
+		}
+		seek(to: 0)
+		if !is_playing {
+			play_pause()
+		}
 	}
 
 	func next_song()
 	{
-		guard prepare_song_selection() else {
-			return
-		}
-		update_now_playing_info()
-		switch playback_mode {
-		case .repeat_all:
-			current_song_index =
-				(current_song_index + 1) % songs.count
-		case .repeat_one:
-			break
-		case .shuffle:
-			if shuffle_queue.isEmpty {
-				shuffle_queue = Array(0 ..< songs.count)
-					.shuffled()
-			}
-			current_song_index = shuffle_queue.removeFirst()
-		}
-		load_current_song()
-		if is_playing {
-			play_from_beginning()
-		}
-		if is_speech_active {
-			duck_music_volume(by_speech: true)
-		} else if is_ducked {
-			restore_music_volume()
+		advance(forward: true)
+	}
+	func previous_song()
+	{
+		if (player?.currentTime ?? current_time) > 10 {
+			seek(to: 0)
+		} else {
+			advance(forward: false)
 		}
 	}
 
-	func previous_song()
+	private func advance(forward: Bool, finished: Bool = false)
 	{
-		guard prepare_song_selection() else {
+		guard normalize(), !preparing else {
 			return
 		}
-		update_now_playing_info()
-		guard let player = player else {
-			return
-		}
-		if player.currentTime > 10 {
-			player.currentTime = 0
-			current_time = 0
-		} else {
-			current_song_index =
-				(current_song_index - 1 + songs.count)
-				% songs.count
-			load_current_song()
-			if is_playing {
-				play_from_beginning()
+		var next = queue
+		guard
+			next.move(
+				forward: forward, shuffle: shuffleEnabled,
+				repeating: repeatMode)
+		else {
+			if finished {
+				is_playing = false
+				stopTimer()
+				current_time = duration
+				publishNowPlaying()
+			} else if !forward {
+				seek(to: 0)
 			}
+			return
 		}
-		if is_speech_active {
-			duck_music_volume(by_speech: true)
-		} else if is_ducked {
-			restore_music_volume()
+		let success = select(
+			next, play: finished || is_playing,
+			restart: next.index == queue.index)
+		if finished && !success {
+			stopTimer()
+			is_playing = false
+			current_time = duration
+			publishNowPlaying()
 		}
 	}
 
 	func seek(to time: TimeInterval)
 	{
-		guard prepare_song_selection() else {
+		guard time.isFinite, normalize(), !preparing else {
 			return
 		}
-		update_now_playing_info()
-		player?.currentTime = time
-		current_time = time
-	}
-
-	// MARK: - Timer
-	private func start_timer()
-	{
-		guard prepare_song_selection(), player != nil else {
+		if source == .local && player == nil && !load_current_song() {
 			return
 		}
-		update_now_playing_info()
-		stop_timer()
-		timer = Timer.scheduledTimer(
-			withTimeInterval: 0.5, repeats: true
-		) { _ in
-			self.current_time = self.player?.currentTime ?? 0
+		let target = min(max(0, time), duration)
+		if musicPrepared {
+			apple.seek(target)
+		}
+		player?.currentTime = target
+		current_time = target
+		savePosition()
+		publishNowPlaying()
+	}
+
+	func stepTime(_ seconds: TimeInterval, withinTrack: Bool = false)
+	{
+		let end =
+			withinTrack && is_playing
+			? max(0, duration - 0.25) : duration
+		let target = min(end, max(0, current_time + seconds))
+		if withinTrack && target == end && is_playing {
+			pause()
+		}
+		seek(to: target)
+	}
+
+	func setVolume(_ value: Float)
+	{
+		guard value.isFinite else {
+			return
+		}
+		current_volume = min(volumeLimit, max(0, value))
+		player?.volume = effectiveVolume
+		defaults?.set(current_volume, forKey: "play.volume")
+	}
+
+	func setLimit(_ value: Float)
+	{
+		guard value.isFinite else {
+			return
+		}
+		volumeLimit = min(1, max(0.1, value))
+		defaults?.set(volumeLimit, forKey: "play.limit")
+		if current_volume > volumeLimit {
+			setVolume(volumeLimit)
 		}
 	}
 
-	private func stop_timer()
-	{
-		update_now_playing_info()
-		timer?.invalidate()
-		timer = nil
+	private var effectiveVolume: Float {
+		is_ducked ? current_volume * 0.18 : current_volume
 	}
 
-	// MARK: - AVAudioPlayer Delegate
-	func audioPlayerDidFinishPlaying(
-		_ player: AVAudioPlayer, successfully flag: Bool
-	)
+	func duck_music_volume()
 	{
-		update_now_playing_info()
-		DispatchQueue.main.async {
-			if self.playback_mode == .repeat_one {
-				self.load_current_song()
-				self.play_from_beginning()
-			} else {
-				self.next_song()
+		guard !is_ducked else {
+			return
+		}
+		is_ducked = true
+		player?.setVolume(effectiveVolume, fadeDuration: 0.08)
+	}
+
+	func restore_music_volume()
+	{
+		guard is_ducked else {
+			return
+		}
+		is_ducked = false
+		player?.setVolume(current_volume, fadeDuration: 0.12)
+	}
+
+	/// The fade belongs to the current player. Neither a rapid power cycle nor
+	/// a new track can leave a delayed pause behind.
+	func fade_out_and_stop(duration: TimeInterval = 0.15)
+	{
+		cancelFade()
+		restore_music_volume()
+		guard let player, is_playing, duration.isFinite, duration > 0,
+			player.duration - player.currentTime > duration + 0.1
+		else {
+			pause()
+			return
+		}
+		let id = ObjectIdentifier(player)
+		player.setVolume(0, fadeDuration: duration)
+		fadeTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(duration))
+			guard !Task.isCancelled,
+				self?.player.map(ObjectIdentifier.init) == id
+			else {
+				return
+			}
+			self?.pause()
+		}
+	}
+
+	func finishPowerOff()
+	{
+		if fadeTask != nil {
+			pause()
+		}
+	}
+
+	private func cancelFade()
+	{
+		guard let fadeTask else {
+			return
+		}
+		fadeTask.cancel()
+		self.fadeTask = nil
+		player?.setVolume(effectiveVolume, fadeDuration: 0)
+	}
+
+	private func resumePosition(for song: Song?) -> TimeInterval
+	{
+		guard let song, song.allowsResume else {
+			return 0
+		}
+		return resumePoints[song.id] ?? 0
+	}
+
+	func savePosition()
+	{
+		guard let song = current_song, song.allowsResume else {
+			return
+		}
+		let value = current_time < duration - 0.5 ? current_time : 0
+		resumePoints[song.id] = value
+		defaults?.set(resumePoints, forKey: "play.positions")
+	}
+
+	private func startTimer()
+	{
+		stopTimer()
+		let timer = Timer(timeInterval: 0.25, repeats: true) {
+			[weak self] _ in
+			MainActor.assumeIsolated { self?.tick() }
+		}
+		RunLoop.main.add(timer, forMode: .common)
+		self.timer = timer
+	}
+
+	private func tick()
+	{
+		if musicPrepared {
+			syncMusic()
+		} else if let player, player.isPlaying {
+			let previous = Int(current_time / 5)
+			current_time = min(player.currentTime, duration)
+			if previous != Int(current_time / 5) {
+				savePosition()
 			}
 		}
 	}
 
-	// MARK: - Now Playing Info
-	private func update_now_playing_info()
+	private func stopTimer()
 	{
-		guard let song = current_song else {
-			MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+		timer?.invalidate()
+		timer = nil
+	}
+
+	nonisolated func audioPlayerDidFinishPlaying(
+		_ player: AVAudioPlayer, successfully flag: Bool
+	)
+	{
+		let id = ObjectIdentifier(player)
+		Task { @MainActor [weak self] in
+			guard let self,
+				self.player.map(ObjectIdentifier.init) == id,
+				self.is_playing
+			else {
+				return
+			}
+			if self.fadeTask != nil {
+				self.pause()
+				return
+			}
+			self.current_time = self.duration
+			self.savePosition()
+			if flag {
+				self.advance(forward: true, finished: true)
+			} else {
+				self.decodeFailed(id)
+			}
+		}
+	}
+
+	nonisolated func audioPlayerDecodeErrorDidOccur(
+		_ player: AVAudioPlayer, error: Error?
+	)
+	{
+		let id = ObjectIdentifier(player)
+		Task { @MainActor [weak self] in self?.decodeFailed(id) }
+	}
+
+	private func decodeFailed(_ id: ObjectIdentifier)
+	{
+		guard player.map(ObjectIdentifier.init) == id else {
 			return
 		}
-		var now_playing_info: [String: Any] = [
+		pause()
+		player = nil
+		playbackError = "音频解码中断，请另选曲目"
+	}
+
+	// MARK: MusicKit
+
+	private func applyModes()
+	{
+		guard musicPrepared else {
+			return
+		}
+		apple.setModes(shuffle: shuffleEnabled, repeatMode: repeatMode)
+	}
+
+	private func cancelMusic()
+	{
+		musicTask?.cancel()
+		if musicPrepared || preparing {
+			apple.stop()
+		}
+		preparing = false
+		musicPrepared = false
+	}
+
+	private func prepareMusic(
+		_ next: PlaybackQueue, play: Bool, startTime: TimeInterval = 0
+	)
+	{
+		let items = next.group.indices.map { songs[$0] }
+		let previous = musicTask
+		cancelMusic()
+		stopTimer()
+		preparing = true
+		is_playing = false
+		musicTask = Task { [weak self, apple] in
+			await previous?.value
+			guard !Task.isCancelled else {
+				return
+			}
+			do {
+				try await apple.prepare(
+					items, startingAt: next.cursor)
+				guard !Task.isCancelled, let self else {
+					apple.stop()
+					return
+				}
+				self.musicPrepared = true
+				self.applyModes()
+				if startTime > 0 {
+					apple.seek(startTime)
+				}
+				if play {
+					try await apple.play()
+				}
+				guard !Task.isCancelled else {
+					apple.stop()
+					return
+				}
+				self.queue = next
+				self.current_song_index = next.index ?? 0
+				self.current_time = 0
+				self.duration = self.current_song?.duration ?? 0
+				self.preparing = false
+				self.syncMusic()
+				self.startTimer()
+			} catch {
+				guard !Task.isCancelled else {
+					apple.stop()
+					return
+				}
+				self?.musicFailed(error)
+			}
+		}
+	}
+
+	private func resumeMusic()
+	{
+		preparing = true
+		musicTask = Task { [weak self, apple] in
+			do {
+				try await apple.play()
+				guard !Task.isCancelled else {
+					apple.stop()
+					return
+				}
+				self?.preparing = false
+				self?.syncMusic()
+			} catch {
+				guard !Task.isCancelled else {
+					return
+				}
+				self?.musicFailed(error)
+			}
+		}
+	}
+
+	private func musicFailed(_ error: Error)
+	{
+		apple.stop()
+		stopTimer()
+		musicPrepared = false
+		preparing = false
+		is_playing = false
+		playbackError =
+			"Apple Music 无法播放 · " + error.localizedDescription
+	}
+
+	func syncMusic()
+	{
+		guard musicPrepared, !preparing else {
+			return
+		}
+		let snapshot = apple.snapshot()
+		if let pos = snapshot.position,
+			queue.group.indices.indices.contains(pos),
+			queue.cursor != pos {
+			queue.cursor = pos
+			current_song_index = queue.group.indices[pos]
+			duration = current_song?.duration ?? 0
+		}
+		if snapshot.time.isFinite {
+			let progress = min(
+				max(0, snapshot.time),
+				duration > 0
+					? duration : .greatestFiniteMagnitude)
+			if current_time != progress {
+				current_time = progress
+			}
+		}
+		if is_playing != snapshot.playing {
+			is_playing = snapshot.playing
+		}
+	}
+
+	// MARK: Audio session and lock screen
+
+	private func activatePlaybackSession()
+	{
+		let session = AVAudioSession.sharedInstance()
+		try? session.setCategory(.playback, mode: .default)
+		try? session.setActive(true)
+	}
+
+	private func installAudioEvents()
+	{
+		try? AVAudioSession.sharedInstance().setCategory(.playback)
+		interruptionObserver = NotificationCenter.default.addObserver(
+			forName: AVAudioSession.interruptionNotification,
+			object: nil, queue: .main
+		) { [weak self] notification in
+			guard
+				let value = notification.userInfo?[
+					AVAudioSessionInterruptionTypeKey]
+					as? UInt,
+				AVAudioSession.InterruptionType(rawValue: value)
+					== .began
+			else {
+				return
+			}
+			MainActor.assumeIsolated { self?.pause() }
+		}
+		installLocalCommands()
+	}
+
+	private func setSource(_ newSource: LibrarySource)
+	{
+		guard source != newSource else {
+			return
+		}
+		source = newSource
+		guard interruptionObserver != nil else {
+			return
+		}
+		// MusicKit owns its own system transport and Now Playing metadata.
+		for (command, target) in remoteTargets {
+			command.removeTarget(target)
+		}
+		remoteTargets.removeAll()
+		if newSource == .local {
+			installLocalCommands()
+		}
+	}
+
+	private func installLocalCommands()
+	{
+		let center = MPRemoteCommandCenter.shared()
+		addRemote(center.playCommand) { model, _ in
+			if !model.is_playing {
+				model.play_pause()
+			}
+		}
+		addRemote(center.pauseCommand) { model, _ in model.pause() }
+		addRemote(center.nextTrackCommand) { model, _ in
+			model.next_song()
+		}
+		addRemote(center.previousTrackCommand) { model, _ in
+			model.previous_song()
+		}
+		addRemote(center.changePlaybackPositionCommand) { model, time in
+			if let time {
+				model.seek(to: time)
+			}
+		}
+	}
+
+	private func addRemote(
+		_ command: MPRemoteCommand,
+		action:
+			@escaping @MainActor (
+				MusicPlayerViewModel, TimeInterval?
+			) -> Void
+	)
+	{
+		let target = command.addTarget { @Sendable [weak self] event in
+			let position =
+				(event as? MPChangePlaybackPositionCommandEvent)?
+				.positionTime
+			Task { @MainActor in
+				guard let self, self.source == .local else {
+					return
+				}
+				action(self, position)
+			}
+			return .success
+		}
+		remoteTargets.append((command, target))
+	}
+
+	private func publishNowPlaying()
+	{
+		guard interruptionObserver != nil, source == .local,
+			let song = current_song, player != nil
+		else {
+			return
+		}
+		var info: [String: Any] = [
 			MPMediaItemPropertyTitle: song.name,
 			MPMediaItemPropertyArtist: song.artist,
 			MPMediaItemPropertyAlbumTitle: song.album,
@@ -530,47 +1078,13 @@ class MusicPlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
 			MPNowPlayingInfoPropertyPlaybackRate: is_playing
 				? 1.0 : 0.0
 		]
-
-		if let artwork_image = song.artwork {
-			let artwork = MPMediaItemArtwork(
-				boundsSize: artwork_image.size
-			) { _ in artwork_image }
-			now_playing_info[MPMediaItemPropertyArtwork] = artwork
+		if let image = song.artwork {
+			// MediaPlayer requests this synchronously on its private access queue.
+			// Capture the immutable image only, without inheriting MainActor.
+			info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(
+				boundsSize: image.size
+			) { @Sendable _ in image }
 		}
-
-		MPNowPlayingInfoCenter.default().nowPlayingInfo =
-			now_playing_info
-	}
-
-	// MARK: - Fade Out
-	func fade_out_and_stop(duration: TimeInterval = 0.5)
-	{
-		guard prepare_song_selection() else {
-			return
-		}
-		guard let player = player else {
-			return
-		}
-
-		let steps = 20
-		let interval = duration / Double(steps)
-		let initial_volume = player.volume
-		var current_step = 0
-
-		Timer.scheduledTimer(withTimeInterval: interval, repeats: true)
-		{ timer in
-			current_step += 1
-			let new_volume =
-				initial_volume * Float(steps - current_step)
-				/ Float(steps)
-			player.volume = max(new_volume, 0)
-
-			if current_step >= steps {
-				timer.invalidate()
-				player.pause()
-				player.volume = initial_volume
-				self.is_playing = false
-			}
-		}
+		MPNowPlayingInfoCenter.default().nowPlayingInfo = info
 	}
 }

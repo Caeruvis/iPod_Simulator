@@ -21,40 +21,31 @@ struct TopBarView: View {
 			).frame(height: 24)
 
 			HStack {
-				Text(current_menu_title).font(
-					.custom("MyriadPro-Regular", size: 15)
-				).padding(.leading, 5)
+				Text(current_menu_title).lineLimit(1)
+					.accessibilityIdentifier(
+						"classic.title"
+					).font(
+						.custom(
+							"MyriadPro-Regular",
+							size: 15)
+					).padding(.leading, 5)
 
 				Spacer()
 
-				if !vm.is_playing {
-					Image(systemName: "play.fill").overlay(
-						LinearGradient(
-							colors: [
-								.blue,
-								.skyblue
-									.opacity(
-										0.9
-									),
-								.blue
-							], startPoint: .top,
-							endPoint: .bottom)
-					).mask(Image(systemName: "play.fill"))
-						.shadow(color: .gray, radius: 1)
-				} else {
-					Image(systemName: "pause.fill").overlay(
-						LinearGradient(
-							colors: [
-								.blue,
-								.skyblue
-									.opacity(
-										1
-									),
-								.blue
-							], startPoint: .top,
-							endPoint: .bottom)
-					).mask(Image(systemName: "pause.fill"))
-						.shadow(color: .gray, radius: 1)
+				if vm.hasSelection && !vm.preparing {
+					Image(
+						systemName: vm.is_playing
+							? "play.fill"
+							: "pause.fill"
+					)
+					.font(
+						.system(
+							size: 12,
+							weight: .semibold)
+					)
+					.foregroundStyle(.blue.gradient)
+					.accessibilityLabel(
+						vm.is_playing ? "正在播放" : "已暂停")
 				}
 
 				BatteryIcon(
@@ -67,7 +58,7 @@ struct TopBarView: View {
 				)
 
 			}.foregroundColor(.black)
-		}
+		}.frame(height: 24)
 	}
 }
 
@@ -191,50 +182,8 @@ struct BatteryIcon: View {
 	}
 }
 
-struct BatteryPalette {
-	let base: Color
-	let dark: Color
-	let deep: Color
-
-	init(level: CGFloat, low_power: Bool)
-	{
-		if low_power {
-			base = .yellow
-			dark = .dark_yellow
-			deep = .deep_yellow
-		} else if level < 0.2 {
-			base = .red
-			dark = .dark_red
-			deep = .deep_red
-		} else {
-			base = .green
-			dark = .dark_green
-			deep = .deep_green
-		}
-	}
-
-	var stops: [Gradient.Stop] {
-		[
-			.init(color: base, location: 0),
-			.init(color: base.opacity(0.5), location: 0.25),
-			.init(color: base.opacity(0.7), location: 0.5),
-			.init(color: dark.opacity(0.8), location: 0.75),
-			.init(color: deep, location: 1)
-		]
-	}
-}
-
-extension Color {
-	static let dark_green = Color(red: 0.0, green: 0.3, blue: 0.0)
-	static let deep_green = Color(red: 0.0, green: 0.15, blue: 0.0)
-	static let dark_red = Color(red: 0.5, green: 0.0, blue: 0.0)
-	static let deep_red = Color(red: 0.7, green: 0.0, blue: 0.0)
-	static let dark_yellow = Color(red: 0.6, green: 0.5, blue: 0.0)
-	static let deep_yellow = Color(red: 0.8, green: 0.7, blue: 0.0)
-}
-
 #Preview {
 	let vm = MusicPlayerViewModel()
 
-	ContentView().environmentObject(vm)
+	ContentView().environmentObject(vm).environmentObject(AppPreferences())
 }

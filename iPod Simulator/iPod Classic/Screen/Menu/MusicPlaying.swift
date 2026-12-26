@@ -1,504 +1,212 @@
-//
-//  MusicPlaying.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/9.
-//
-
 import SwiftUI
-import AVFoundation
-import MediaPlayer
-
-struct SystemVolume: UIViewRepresentable {
-	func makeUIView(context: Context) -> MPVolumeView
-	{
-		let volume = MPVolumeView()
-		volume.setVolumeThumbImage(
-			UIImage(systemName: "circle.fill"), for: .highlighted)
-		return volume
-	}
-
-	func updateUIView(_ ui_view: MPVolumeView, context: Context)
-	{}
-}
 
 struct MusicPlaying: View {
-	@StateObject private var volume_observer = VolumeObserver()
-	@State private var is_adjusting_volume = false
-	@State private var volume_timer: Timer?
-
 	@ObservedObject var vm: MusicPlayerViewModel
-	@State private var volume_level: Float = AVAudioSession.sharedInstance()
-		.outputVolume
-	@State private var local_volume: Float = 1.0
+	@EnvironmentObject private var menu: MenuCase
 
 	var body: some View {
-		ZStack(alignment: .topTrailing) {
-			LazyVStack(spacing: 10) {
-				if vm.songs.isEmpty {
-					ProgressView("正在载入...")
-						.task { vm.load_songs() }
-				} else {
-					HStack {
-						Spacer()
+		if let song = vm.current_song, !vm.preparing {
+			VStack(spacing: 0) {
+				HStack(spacing: 6) {
+					Text(
+						"\(vm.queue.cursor + 1) / \(vm.queue.group.indices.count)"
+					)
+					Spacer()
+					Text(menu.label(menu.layer.rawValue))
+						.foregroundStyle(
+							menu.layer == .info
+								? Color
+									.secondary
+								: Color.blue
+						)
+						.accessibilityIdentifier(
+							"classic.layer")
+					if vm.shuffleEnabled {
+						Image(systemName: "shuffle")
+					}
+					if vm.repeatMode != .off {
 						Image(
 							systemName: vm
-								.playback_mode
-								.icon_name
-						)
-						.font(.caption)
-						.foregroundColor(.gray)
+								.repeatMode
+								== .one
+								? "repeat.1"
+								: "repeat")
 					}
-
-					HStack(alignment: .center, spacing: 10)
-					{
-						if let artwork = vm
-							.current_song?
-							.artwork {
-							ZStack() {
-								Image(
-									uiImage:
-										artwork
-								)
-								.resizable()
-								.frame(
-									width:
-										100,
-									height:
-										100
-								)
-								Image(
-									uiImage:
-										artwork
-								)
-								.resizable()
-								.frame(
-									width:
-										100,
-									height:
-										100
-								)
-								.scaleEffect(
-									y: -1
-								)
-								.mask {
-									Rectangle()
-										.fill(
-											.linearGradient(
-												colors: [
-													.white
-														.opacity(
-															0.3
-														),
-													.white
-														.opacity(
-															0.1
-														),
-													.white
-														.opacity(
-															0
-														)
-												]
-													+ Array(
-														repeating:
-															Color
-															.clear,
-														count:
-															7
-													),
-												startPoint:
-													.top,
-												endPoint:
-													.bottom
-											)
-										)
-								}
-								.overlay(
-									Rectangle()
-										.fill(
-											Color
-												.white
-										)
-										.frame(
-											height:
-												40
-										)
-								)
-								.offset(y: 100)
-							}
-							.rotation3DEffect(
-								.degrees(15),
-								axis: (
-									x: 0,
-									y: 1,
-									z: 0
-								))
-						} else {
-							ZStack() {
-								Image(
-									systemName:
-										"music.note"
-								)
-								.resizable()
-								.frame(
-									width:
-										100,
-									height:
-										100
-								)
-								.foregroundStyle(
-									.gray
-										.opacity(
-											0.5
-										)
-								)
-								Image(
-									systemName:
-										"music.note"
-								)
-								.resizable()
-								.frame(
-									width:
-										100,
-									height:
-										100
-								)
-								.foregroundStyle(
-									.gray
-										.opacity(
-											0.5
-										)
-								)
-								.scaleEffect(
-									y: -1
-								)
-								.mask {
-									Rectangle()
-										.fill(
-											.linearGradient(
-												colors: [
-													.white
-														.opacity(
-															0.3
-														),
-													.white
-														.opacity(
-															0.1
-														),
-													.white
-														.opacity(
-															0
-														)
-												]
-													+ Array(
-														repeating:
-															Color
-															.clear,
-														count:
-															7
-													),
-												startPoint:
-													.top,
-												endPoint:
-													.bottom
-											)
-										)
-								}
-								.overlay(
-									Rectangle()
-										.fill(
-											Color
-												.white
-										)
-										.frame(
-											height:
-												40
-										)
-								)
-								.offset(y: 100)
-							}
-							.rotation3DEffect(
-								.degrees(30),
-								axis: (
-									x: 0,
-									y: 1,
-									z: 0
-								))
-						}
-
+				}
+				.font(.system(size: 12, weight: .medium))
+				.foregroundStyle(.secondary)
+				.frame(height: 23)
+				if menu.layer == .details {
+					details(song)
+				} else {
+					HStack(spacing: 13) {
+						cover(song)
 						VStack(
 							alignment: .leading,
 							spacing: 6
 						) {
 							MarqueeText(
-								text: (vm
-									.current_song?
-									.name
-									?? "暂无歌曲")
+								text: song.name
 							)
-							.foregroundStyle(.black)
-							.font(.title2)
-							.lineLimit(1)
-							.minimumScaleFactor(0.8)
-
-							Text(
-								(vm
-									.current_song?
-									.artist
-									?? "")
+							.id(song.id)
+							.accessibilityElement(
+								children:
+									.ignore
 							)
-							.font(.subheadline)
-							.foregroundColor(.gray)
-							.lineLimit(1)
-
-							Text(
-								(vm
-									.current_song?
-									.album
-									?? "")
+							.accessibilityLabel(
+								song.name
 							)
-							.font(.subheadline)
-							.foregroundColor(.gray)
-							.lineLimit(1)
-
+							.accessibilityIdentifier(
+								"classic.track")
+							Text(song.artist)
+							if !song.album.isEmpty {
+								Text(song.album)
+							}
 						}
+						.font(.system(size: 14))
+						.lineLimit(1)
 						.frame(
 							maxWidth: .infinity,
 							alignment: .leading)
-					}
-
-					if is_adjusting_volume {
-						VolumeBarView(
-							volume: volume_observer
-								.volume
-						)
-						.frame(width: 250, height: 20)
-						.transition(.opacity)
-						.padding(.horizontal)
-					} else {
-						ProgressBarView(
-							current_time: vm
-								.current_time,
-							duration: vm.duration
-						)
-						.frame(width: 250, height: 20)
-						.transition(.opacity)
-						.padding(.horizontal)
-					}
+					}.frame(height: 122)
+					controls.frame(height: 39)
 				}
 			}
-			.animation(.easeInOut, value: is_adjusting_volume)
-			.frame(width: 250)
-			.padding()
+			.padding(.horizontal, 12)
+			.padding(.vertical, 4)
+			.frame(width: 288, height: 192)
+		} else {
+			ClassicEmpty()
 		}
 	}
 
-	func start_adjust_volume()
+	private func cover(_ song: Song) -> some View
 	{
-		is_adjusting_volume = true
-		volume_timer?.invalidate()
-		volume_timer = Timer.scheduledTimer(
-			withTimeInterval: 2, repeats: false
-		) { _ in
-			withAnimation {
-				is_adjusting_volume = false
-			}
+		let artwork = TrackArtwork(song: song, size: 98)
+		return VStack(spacing: 0) {
+			artwork.overlay(
+				Rectangle().stroke(
+					.black.opacity(0.18), lineWidth: 0.5)
+			)
+			.shadow(color: .black.opacity(0.25), radius: 2, y: 2)
+			artwork.scaleEffect(y: -1)
+				.frame(height: 14, alignment: .top).clipped()
+				.mask(
+					LinearGradient(
+						colors: [
+							.white.opacity(0.27),
+							.clear
+						], startPoint: .top,
+						endPoint: .bottom))
 		}
-	}
-}
-
-struct ProgressBarView: View {
-	var current_time: TimeInterval
-	var duration: TimeInterval
-
-	private var remaining_time: TimeInterval {
-		max(duration - current_time, 0)
+		.rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0))
 	}
 
-	private func format(_ time: TimeInterval) -> String
-	{
-		let minutes = Int(time) / 60
-		let seconds = Int(time) % 60
-		return String(format: "%02d:%02d", minutes, seconds)
-	}
-
-	var body: some View {
-
-		HStack {
-
-			HStack(spacing: 8) {
-				Text(format(current_time))
-					.font(.caption.monospacedDigit())
-					.foregroundColor(.gray)
-					.frame(width: 40)
-
-				GeometryReader { geo in
-				  Rectangle()
-				    .fill(
-				      LinearGradient(
-				        gradient:
-				          Gradient(
-				            colors: [
-				              .gray
-				                .opacity(
-				                  0.3
-				                ),
-				              .white,
-				              .gray
-				                .opacity(
-				                  0.3
-				                ),
-				            ]
-				          ),
-				        startPoint:
-				          .top,
-				        endPoint:
-				          .bottom
-				      )
-				    )
-				    .frame(height: 10)
-
-				  Rectangle()
-				    .fill(
-				      LinearGradient(
-				        gradient:
-				          Gradient(
-				            colors: [
-				              Color(
-				                red:
-				                  0.7,
-				                green:
-				                  0.85,
-				                blue:
-				                  1.0
-				              ),
-				              .blue,
-				              Color(
-				                red:
-				                  0.7,
-				                green:
-				                  0.85,
-				                blue:
-				                  1.0
-				              ),
-				            ]
-				          ),
-				        startPoint:
-				          .top,
-				        endPoint:
-				          .bottom
-				      )
-				    )
-				    .frame(
-				      width: CGFloat(
-				        current_time
-				          / max(
-				            duration,
-				            0.0001
-				          ))
-				        * geo.size.width,
-				      height: 10)
-				}
-				.frame(width: 150, height: 8)
-
-				Text("-" + format(remaining_time))
-					.font(.caption.monospacedDigit())
-					.foregroundColor(.gray)
-					.frame(width: 40, alignment: .trailing)
-			}
-			.offset(y: 10)
-		}
-		.frame(height: 20)
-	}
-}
-
-struct ProgressBarContainerView: View {
-	@State private var current_page: Int = 0  // 0: 无页面，1: 第1页，2: 第2页
-
-	var body: some View {
-		ZStack {
-			ProgressBarView(current_time: 65, duration: 200)
-
-			if current_page == 1 {
-				SlideInView(text: "第 1 页")
-			} else if current_page == 2 {
-				SlideInView(text: "第 2 页")
-			}
-
-			VStack {
-				Spacer()
+	@ViewBuilder private var controls: some View {
+		switch menu.layer {
+		case .volume:
+			if vm.source == .appleMusic {
+				SystemMusicVolume()
+			} else {
 				HStack {
-					Spacer()
-					Button(action: {
-						withAnimation {
-							// 在 0 -> 1 -> 2 -> 0 三状态间切换
-							current_page =
-								(current_page
-									+ 1) % 3
-						}
-					}) {
-						Text("切换页面")
-							.padding()
-							.background(Color.blue)
-							.foregroundColor(.white)
-							.cornerRadius(8)
-							.shadow(radius: 4)
-					}
-					.padding()
+					Image(systemName: "speaker.fill")
+					bar(
+						value: Double(
+							vm.current_volume),
+						thumb: true)
+					Text(
+						"\(Int((vm.current_volume * 100).rounded()))%"
+					)
+					.accessibilityIdentifier(
+						"classic.volume")
+				}.font(.system(size: 12).monospacedDigit())
+			}
+		case .rating:
+			HStack {
+				ForEach(1 ... 5, id: \.self) { number in
+					Image(
+						systemName: number
+							<= vm.currentRating
+							? "star.fill" : "star"
+					)
+					.foregroundStyle(.blue)
 				}
 			}
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel("\(vm.currentRating) / 5")
+			.accessibilityIdentifier("classic.rating")
+		default:
+			HStack(spacing: 6) {
+				Text(playbackTime(vm.current_time))
+					.accessibilityIdentifier(
+						"classic.elapsed")
+				bar(
+					value: vm.current_time
+						/ max(vm.duration, 0.001),
+					thumb: menu.layer == .seek)
+				Text(
+					"−"
+						+ playbackTime(
+							max(
+								0,
+								vm.duration
+									- vm
+									.current_time
+							)))
+			}.font(.system(size: 12).monospacedDigit())
 		}
 	}
-}
 
-struct VolumeBarView: View {
-	var volume: Float  // 0~1
-
-	var body: some View {
-		GeometryReader { geo in
+	private func bar(value: Double, thumb: Bool) -> some View
+	{
+		let fraction = value.isFinite ? min(1, max(0, value)) : 0
+		return GeometryReader { geometry in
 		  ZStack(alignment: .leading) {
-		    RoundedRectangle(cornerRadius: 5)
-		      .fill(Color.gray.opacity(0.3))
-		      .frame(height: 8)
-		    RoundedRectangle(cornerRadius: 5)
-		      .fill(Color.blue)
-		      .frame(
-		        width: CGFloat(volume)
-		          * geo.size.width,
-		        height: 8)
-		  }
-		}
-	}
-}
-
-struct SlideInView: View {
-	var text: String
-
-	var body: some View {
-		GeometryReader { geo in
-		  VStack {
-		    Spacer()
-		    HStack {
-		      Spacer()
-		      Text(text)
-		        .frame(width: 200, height: 100)
-		        .background(Color.white)
-		        .cornerRadius(12)
-		        .shadow(radius: 4)
-		        .transition(
-		          .move(edge: .trailing)
-		        )
-		        .padding()
+		    Capsule().fill(Color(white: 0.87).gradient)
+		    Capsule().fill(Color.blue.gradient).frame(width: fraction * geometry.size.width)
+		    if thumb {
+		      RoundedRectangle(cornerRadius: 3).fill(.white)
+		        .overlay(RoundedRectangle(cornerRadius: 3).stroke(.blue, lineWidth: 1.5))
+		        .frame(width: 8, height: 16)
+		        .offset(x: fraction * max(0, geometry.size.width - 8))
 		    }
 		  }
+		  .frame(height: 10)
 		}
+		.frame(height: 10)
+	}
+
+	private func details(_ song: Song) -> some View
+	{
+		VStack(spacing: 5) {
+			Text(song.name).font(.headline).lineLimit(1)
+			detail("艺人", song.artist)
+			detail("专辑", song.album)
+			detail("作曲者", song.composer)
+			detail("类型", song.genre)
+			detail(
+				menu.english ? "Source" : "来源",
+				menu.label(vm.source.rawValue))
+			Text(menu.english ? "Lyrics unavailable" : "暂无可显示的歌词")
+				.foregroundStyle(.secondary)
+		}
+		.font(.system(size: 12))
+		.frame(height: 161)
+	}
+
+	private func detail(_ label: String, _ value: String) -> some View
+	{
+		HStack {
+			Text(menu.label(label)).foregroundStyle(.secondary)
+			Spacer()
+			Text(value.isEmpty ? "—" : value)
+		}.lineLimit(1)
 	}
 }
 
-#Preview {
-	let vm = MusicPlayerViewModel()
-
-	//    ContentView()
-	MusicPlaying(vm: vm)
-		.environmentObject(vm)
+func playbackTime(_ seconds: TimeInterval) -> String
+{
+	let value = Int(
+		seconds.isFinite ? max(0, min(seconds, 999_999_999)) : 0)
+	return String(format: "%d:%02d", value / 60, value % 60)
 }

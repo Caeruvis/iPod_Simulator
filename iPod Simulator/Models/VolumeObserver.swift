@@ -8,7 +8,8 @@
 import AVFoundation
 import Combine
 
-class VolumeObserver: ObservableObject {
+@MainActor
+final class VolumeObserver: ObservableObject {
 	@Published var volume: Float = AVAudioSession.sharedInstance()
 		.outputVolume
 
@@ -20,16 +21,16 @@ class VolumeObserver: ObservableObject {
 		try? audio_session.setActive(true)
 		observation = audio_session.observe(
 			\.outputVolume, options: [.new]
-		) { [weak self] (session, change) in
+		) { @Sendable [weak self] (_, change) in
 			if let new_value = change.newValue {
-				DispatchQueue.main.async {
+				Task { @MainActor [weak self] in
 					self?.volume = new_value
 				}
 			}
 		}
 	}
 
-	deinit
+	isolated deinit
 	{
 		observation?.invalidate()
 	}

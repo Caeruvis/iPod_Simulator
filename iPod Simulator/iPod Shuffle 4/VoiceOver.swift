@@ -1,92 +1,102 @@
-//
-//  VoiceOver.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/22.
-//
-
-import Foundation
 import AVFoundation
-import Combine
+import NaturalLanguage
 
-class SpeechHelper: NSObject, AVSpeechSynthesizerDelegate {
-	static let shared = SpeechHelper()
+@MainActor
+protocol ShuffleOutput: AnyObject {
+	func announce(
+		_ message: String?, cue: String?, player: MusicPlayerViewModel)
+	func stop()
+}
 
-	public var is_speaking_info: Bool = false
-	private let synthesizer = AVSpeechSynthesizer()
-	private weak var vm: MusicPlayerViewModel?
+/// At most one cue and one following utterance. Callbacks from an interrupted
+/// utterance must not restore the volume underneath its successor.
+@MainActor
+final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
+	private lazy var synthesizer: AVSpeechSynthesizer = {
+		let speech = AVSpeechSynthesizer()
+		speech.delegate = self
+		return speech
+	}()
+	private let sounds = SoundPlayer()
+	private var active: AVSpeechUtterance?
+	private weak var music: MusicPlayerViewModel?
+	private var timeout: Task<Void, Never>?
 
-	var on_speech_finished: (() -> Void)?
-	private var is_interrupting = false
-
-	private override init()
-	{
-		super.init()
-		synthesizer.delegate = self
-	}
-
-	func bind_view_model(_ view_model: MusicPlayerViewModel)
-	{
-		self.vm = view_model
-	}
-
-	func interrupt_speech()
-	{
-		guard synthesizer.isSpeaking else {
-			return
-		}
-		is_interrupting = true
-		synthesizer.stopSpeaking(at: .immediate)
-		vm?.restore_music_volume()
-		is_speaking_info = false
-		is_interrupting = false
-	}
-
-	func speak(_ text: String, rate: Float = 0.45)
-	{
-		interrupt_speech()
-		vm?.duck_music_volume(by_speech: true)
-
-		let language = detect_language(for: text) ?? "zh-CN"
-
-		let utterance = AVSpeechUtterance(string: text)
-		utterance.voice = AVSpeechSynthesisVoice(language: language)
-		utterance.rate = rate
-		utterance.preUtteranceDelay = 0.1
-
-		is_speaking_info = true
-
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-			self.synthesizer.speak(utterance)
-		}
-	}
-
-	func speechSynthesizer(
-		_ synthesizer: AVSpeechSynthesizer,
-		didStart utterance: AVSpeechUtterance
+	func announce(
+		_ message: String?, cue: String?, player: MusicPlayerViewModel
 	)
 	{
-		vm?.is_speech_active = true
-		is_speaking_info = true
-		vm?.duck_music_volume(by_speech: true)
+		stop()
+		guard message != nil || cue != nil else {
+			return
+		}
+		music = player
+		player.duck_music_volume()
+		timeout = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(30))
+			if !Task.isCancelled {
+				self?.stop()
+			}
+		}
+		if let cue {
+			sounds.play(cue) { [weak self] in self?.speak(message) }
+		} else {
+			speak(message)
+		}
 	}
 
-	func speechSynthesizer(
+	private func speak(_ message: String?)
+	{
+		guard let message, !message.isEmpty else {
+			stop()
+			return
+		}
+		let utterance = AVSpeechUtterance(string: message)
+		let language =
+			NLLanguageRecognizer.dominantLanguage(for: message)?
+			.rawValue ?? "zh-CN"
+		utterance.voice = AVSpeechSynthesisVoice(language: language)
+		utterance.rate = 0.47
+		active = utterance
+		synthesizer.speak(utterance)
+	}
+
+	func stop()
+	{
+		timeout?.cancel()
+		timeout = nil
+		sounds.stop()
+		if active != nil {
+			active = nil
+			synthesizer.stopSpeaking(at: .immediate)
+		}
+		music?.restore_music_volume()
+		music = nil
+	}
+
+	nonisolated func speechSynthesizer(
+		_ synthesizer: AVSpeechSynthesizer,
+		didCancel utterance: AVSpeechUtterance
+	)
+	{
+		let id = ObjectIdentifier(utterance)
+		Task { @MainActor [weak self] in
+			if self?.active.map(ObjectIdentifier.init) == id {
+				self?.stop()
+			}
+		}
+	}
+
+	nonisolated func speechSynthesizer(
 		_ synthesizer: AVSpeechSynthesizer,
 		didFinish utterance: AVSpeechUtterance
 	)
 	{
-		vm?.is_speech_active = false
-		is_speaking_info = false
-		vm?.restore_music_volume()
-	}
-
-	private func detect_language(for text: String) -> String?
-	{
-		let tagger = NSLinguisticTagger(
-			tagSchemes: [.language], options: 0)
-		tagger.string = text
-		let lang = tagger.dominantLanguage
-		return lang
+		let id = ObjectIdentifier(utterance)
+		Task { @MainActor [weak self] in
+			if self?.active.map(ObjectIdentifier.init) == id {
+				self?.stop()
+			}
+		}
 	}
 }

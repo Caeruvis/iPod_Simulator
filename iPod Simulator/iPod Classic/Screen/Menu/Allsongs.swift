@@ -3,68 +3,60 @@ import MusicKit
 
 struct Allsongs: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
-	@EnvironmentObject private var menu: MenuCase
 	let group: TrackGroup
+	let page: ClassicPage
 
 	var body: some View {
 		if group.indices.isEmpty {
 			ClassicEmpty()
 		} else {
-			ClassicRows(count: group.indices.count, capacity: 4) {
+			ClassicRows(count: group.indices.count, page: page) {
 				row in
 				let index = group.indices[row]
 				if vm.songs.indices.contains(index) {
-					let song = vm.songs[index]
-					HStack(spacing: 9) {
-						TrackArtwork(
-							song: song, size: 40)
-						VStack(
-							alignment: .leading,
-							spacing: 3
-						) {
-							Text(song.name).font(
-								.system(
-									size:
-										15,
-									weight:
-										.medium
-								))
-							Text(
-								[
-									song
-										.artist,
-									song
-										.album
-								].filter {
-									!$0
-										.isEmpty
-								}.joined(
-									separator:
-										" · "
-								)
-							)
-							.font(.system(size: 12))
-							.opacity(0.78)
-						}.lineLimit(1)
-						Spacer(minLength: 0)
-						if index
+					SongRowView(
+						song: vm.songs[index],
+						selected: row == page.cursor,
+						playing: index
 							== vm.current_song_index
-							&& vm.is_playing {
-							Image(
-								systemName:
-									"speaker.wave.2.fill"
-							).font(.caption)
-						}
-						if row == menu.selected_index {
-							Image(
-								systemName:
-									"chevron.right"
-							).font(.caption)
-						}
-					}.padding(.horizontal, 9)
+							&& vm.is_playing)
 				}
 			}
 		}
+	}
+}
+
+private struct SongRowView: View {
+	let song: Song
+	let selected: Bool
+	let playing: Bool
+
+	var body: some View {
+		HStack(alignment: .top) {
+			if song.hasArtwork {
+				TrackArtwork(song: song, size: 40)
+			} else {
+				Rectangle().fill(.gray).frame(
+					width: 40, height: 40)
+			}
+
+			VStack(alignment: .leading, spacing: 4) {
+				Text(song.name).font(.body)
+				Text("\(song.artist) - \(song.album)").font(
+					.caption)
+			}
+			.lineLimit(1)
+			Spacer(minLength: 0)
+			if playing {
+				Image(systemName: "speaker.wave.2.fill").font(
+					.caption)
+			}
+			if selected {
+				Image(systemName: "chevron.right")
+			}
+		}
+		.padding(.horizontal)
+		.frame(height: 48)
 	}
 }
 
@@ -85,7 +77,7 @@ struct TrackArtwork: View {
 			).foregroundStyle(Color(white: 0.38))
 			if let image = song?.artwork {
 				Image(uiImage: image).resizable().scaledToFill()
-			} else if let artwork = song?.musicItem?.artwork {
+			} else if let artwork = song?.musicArtwork {
 				ArtworkImage(artwork, width: size, height: size)
 			}
 		}

@@ -64,6 +64,84 @@ final class AppleMusicService: PersonalMusic {
 		return result
 	}
 
+	struct AlbumInfo: Sendable {
+		let id: String
+		let title: String
+		let artist: String
+		let artwork: MusicKit.Artwork?
+	}
+
+	/// Query library relationships in batches. Never fetch a catalog album per track.
+	private nonisolated static func albumInfo(for songs: [MusicKit.Song])
+		async throws
+		-> [MusicItemID: AlbumInfo]
+	{
+		var result: [MusicItemID: AlbumInfo] = [:]
+		for first in stride(from: 0, to: songs.count, by: 100) {
+			try Task.checkCancellation()
+			let ids = songs[first...].prefix(100).map(\.id).filter {
+				result[$0] == nil
+			}
+			guard !ids.isEmpty else {
+				continue
+			}
+			var request = MusicLibrarySectionedRequest<
+				MusicKit.Album, MusicKit.Song
+			>()
+			request.filterItems(matching: \.id, memberOf: ids)
+			do {
+				let response = try await request.response()
+				for section in response.sections {
+					let album = AlbumInfo(
+						id: section.id.rawValue,
+						title: section.title,
+						artist: section.artistName,
+						artwork: section.artwork)
+					for track in section.items {
+						result[track.id] = album
+					}
+				}
+			} catch {
+				try Task.checkCancellation()
+				// An optional metadata failure must not hide playable songs.
+				continue
+			}
+		}
+		return result
+	}
+
+	nonisolated static func mapLibrary(
+		_ songs: [MusicKit.Song],
+		albums: [MusicItemID: AlbumInfo]
+	) -> [Song]
+	{
+		songs.map { item in
+			let album =
+				albums[item.id]
+				?? item.albums?.first.map {
+					AlbumInfo(
+						id: $0.id.rawValue,
+						title: $0.title,
+						artist: $0.artistName,
+						artwork: $0.artwork)
+				}
+			let track = LibraryAlbumTrack(
+				albumID: album?.id, disc: item.discNumber,
+				number: item.trackNumber,
+				artwork: album?.artwork)
+			return Song(
+				name: item.title, artist: item.artistName,
+				file_name: "",
+				duration: item.duration ?? 0,
+				album: album?.title ?? item.albumTitle ?? "",
+				genre: item.genreNames.first ?? "",
+				composer: item.composerName ?? "",
+				musicItem: item,
+				albumArtist: album?.artist ?? "",
+				libraryTrack: track)
+		}
+	}
+
 	private nonisolated static func readLibrary() async throws
 		-> LibrarySnapshot
 	{
@@ -128,16 +206,8 @@ final class AppleMusicService: PersonalMusic {
 			try Task.checkCancellation()
 			unavailable = true
 		}
-		let mapped = songs.map { item in
-			Song(
-				name: item.title, artist: item.artistName,
-				file_name: "",
-				duration: item.duration ?? 0,
-				album: item.albumTitle ?? "",
-				genre: item.genreNames.first ?? "",
-				composer: item.composerName ?? "",
-				musicItem: item)
-		}
+		let albums = try await albumInfo(for: songs)
+		let mapped = mapLibrary(songs, albums: albums)
 		if mapped.isEmpty && unavailable {
 			throw MusicError.library
 		}

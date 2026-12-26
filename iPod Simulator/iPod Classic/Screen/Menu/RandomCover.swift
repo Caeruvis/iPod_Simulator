@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import Combine
 
 enum ClassicPreviewKind: Equatable {
 	case music
@@ -23,16 +22,14 @@ struct RandomCoverView: View {
 
 	let kind: ClassicPreviewKind
 
-	@State private var current_index = 0
-	@State private var motion_phase = false
-
-	private let preview_timer = Timer.publish(
-		every: 4, on: .main, in: .common
-	).autoconnect()
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var start = Date()
 
 	private var previewCount: Int {
 		switch kind {
-		case .music, .shuffle:
+		case .music:
+			vm.albumArtworkIndices.count
+		case .shuffle:
 			vm.artworkIndices.count
 		case .now_playing:
 			vm.current_song?.hasArtwork == true ? 1 : 0
@@ -45,17 +42,18 @@ struct RandomCoverView: View {
 		}
 	}
 
-	@ViewBuilder private var preview: some View {
-		let index = min(current_index, max(previewCount - 1, 0))
+	@ViewBuilder private func preview(at index: Int) -> some View
+	{
 		switch kind {
 		case .photos:
 			MediaThumbnail(url: vm.pictures[index])
 		case .video:
 			MediaThumbnail(url: vm.videos[index], video: true)
 		case .music, .shuffle:
-			TrackArtwork(
-				song: vm.songs[vm.artworkIndices[index]],
-				size: 216)
+			let indices =
+				kind == .music
+				? vm.albumArtworkIndices : vm.artworkIndices
+			TrackArtwork(song: vm.songs[indices[index]], size: 216)
 		case .now_playing:
 			TrackArtwork(song: vm.current_song, size: 216)
 		case .settings:
@@ -68,37 +66,50 @@ struct RandomCoverView: View {
 			Color(white: 0.9)
 			if previewCount == 0 {
 				empty_preview
+			} else if reduceMotion {
+				preview(at: 0)
 			} else {
-				preview
-					.frame(width: 144, height: 216)
-					.scaleEffect(motion_phase ? 1.13 : 1.04)
-					.offset(
-						x: motion_phase ? 5 : -5,
-						y: motion_phase ? -3 : 3
-					)
-					.id(current_index)
-					.transition(.opacity)
-					.animation(
-						.linear(duration: 4),
-						value: motion_phase)
-			}
-		}
-		.clipped()
-		.onAppear { motion_phase = true }
-		.onChange(of: kind) { _, _ in current_index = 0 }
-		.onReceive(preview_timer) { _ in
-			guard previewCount > 0 else {
-				return
-			}
-			if previewCount > 1 {
-				withAnimation(.easeInOut(duration: 0.55)) {
-					current_index =
-						(current_index + 1)
-						% previewCount
+				// Keep the pan on its own clock. An implicit four-second animation
+				// would also interpolate the menu's offset when returning from Cover Flow.
+				TimelineView(
+					.animation(minimumInterval: 1.0 / 30)
+				) { context in
+					let elapsed = max(
+						0,
+						context.date.timeIntervalSince(
+							start))
+					previews(at: elapsed)
 				}
 			}
-			motion_phase.toggle()
 		}
+		.frame(width: 144, height: 216)
+		.clipped()
+		.onChange(of: kind) { start = Date() }
+	}
+
+	private func previews(at time: TimeInterval) -> some View
+	{
+		let slot = Int(time / 4)
+		let phase = time - Double(slot * 4)
+		let count = previewCount
+		let fade = min(1, max(0, (phase - 3.45) / 0.55))
+		let progress = (1 - cos(.pi * time / 4)) / 2
+		return ZStack {
+			if count == 1 {
+				preview(at: 0)
+			} else if count > 1 {
+				ForEach(slot ... (slot + 1), id: \.self) {
+					number in
+					preview(at: number % count)
+						.opacity(
+							number == slot
+								? 1 : fade)
+				}
+			}
+		}
+		.frame(width: 144, height: 216)
+		.scaleEffect(1.04 + 0.09 * progress)
+		.offset(x: 10 * progress - 5, y: 3 - 6 * progress)
 	}
 
 	@ViewBuilder

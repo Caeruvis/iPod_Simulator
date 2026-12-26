@@ -59,6 +59,7 @@ def main():
         sources = [app / f'Models/{name}.swift' for name in [
             'MusicPlayerFunction', 'PlaybackQueue', 'MediaLibrary', 'PersonalMusic', 'AlbumGrouping', 'BatteryPalette', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
         sources.append(app / 'iPod Classic/ClassicNavigation.swift')
+        sources.append(app / 'iPod Classic/Screen/ClassicSlide.swift')
         sources.append(app / 'Models/Interaction.swift')
         sources.extend(app / 'iPod Shuffle 4' / file for file in [
             'ShuffleController.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])

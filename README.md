@@ -5,11 +5,11 @@
 ## 运行与导入
 
 1. 用 **Xcode 26.3** 或兼容的工具链打开 [iPod Simulator.xcodeproj](iPod%20Simulator.xcodeproj)，选择 `iPod Simulator` 方案。工程使用 **Swift 6** 语言模式，资源清理用到 **Swift 6.2** 的 [isolated deinit](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0371-isolated-synchronous-deinit.md)。部署目标为 **iOS 18、iPadOS 18、macOS 15** 或更高版本。
-2. 选模拟器、签名后的实体设备或 `My Mac (Mac Catalyst)`，运行应用。点击右上角齿轮进入**应用设置**，切换机型、机身颜色、深色模式、触感、提示音和 Shuffle 语音播报。
-3. 在**曲库与媒体 → 从文件导入**中选择音乐、有声读物、Podcast、照片或视频。可多选。应用复制文件到自己的 `Documents/Media/`，遇到同名文件会加序号。导入音频会重新加载本地曲库并停止原播放。首次安装没有示例歌曲，设备提示音不计入曲库。
-4. 在**新建本地播放列表**中输入名称，依次点选曲目。行尾的序号就是播放顺序。评分、列表、播客及有声读物的进度保存在本机。相同标题用文件标识或 MusicKit 曲目标识区分。
+2. 选模拟器、签名后的实体设备或 `My Mac (Mac Catalyst)`，运行应用。点击右上角的蓝色齿轮，在右侧的「选择设备风格」抽屉中切换机型。点抽屉外侧可关闭。
+3. 切到 **Classic**，用转盘选择机内 **设置 → 曲库与媒体 → 从文件导入**。选择音乐、有声读物、Podcast、照片或视频。可多选。应用复制文件到自己的 `Documents/Media/`，遇到同名文件会加序号。导入音频会重新加载本地曲库并停止原播放。首次安装没有示例歌曲，设备提示音不计入曲库。
+4. 在同一窗口点击 **新建本地播放列表**，输入名称，依次点选曲目。行尾的序号就是播放顺序。评分、列表、播客及有声读物的进度保存在本机。相同标题用文件标识或 MusicKit 曲目标识区分。
 
-导入常用格式包括 MP3、M4A、M4B、WAV、FLAC、JPEG、PNG、HEIC、MP4 和 MOV。能否解码取决于文件内容与系统支持。读取失败时可在设置中重试。若正在播放 A 而 B 无法解码，播放状态仍属于 A，界面会提示 B 的错误。
+导入常用格式包括 MP3、M4A、M4B、WAV、FLAC、JPEG、PNG、HEIC、MP4 和 MOV。能否解码取决于文件内容与系统支持。读取失败时可在机内「设置 → 曲库与媒体」中重试。若正在播放 A 而 B 无法解码，播放状态仍属于 A，界面会提示 B 的错误。
 
 ## 操作
 
@@ -24,7 +24,9 @@
 - **音乐 → 歌曲** 中选一首歌。播放页短按中心键在歌曲信息、进度、音量间循环。信息层转动不会切歌，进度层每格 **5 秒**，暂停时定位仍暂停。本地音量每格 **5%**。
 - 在播放页长按中心键 **0.5 秒** 进入评分，转动可选 **0 至 5 星**。再按中心键查看详情和返回信息层。设置中打开“评分与详情”后，五层可直接循环。没有歌词时显示曲目资料。
 - **Cover Flow** 里转动选择专辑，中心键打开曲目，再转动选择并确认。播放列表、艺人、专辑、类型、作曲者、有声读物、Podcast 都按所选分组建立队列。随机播放歌曲保留在根菜单。
-- **设置** 中的随机、重复和本地音量限制影响实际播放。背光改变模拟屏亮度，均衡器仅显示预设值。语言切换作用于 Classic 菜单，应用设置仍使用中文。
+- **设置** 中的随机、重复和本地音量限制影响实际播放。背光改变模拟屏亮度，均衡器仅显示预设值。语言切换作用于 Classic 菜单。机身颜色、深色模式、触感、提示音和 Shuffle 语音播报在同一菜单中。
+
+[CNET 的实机录像](https://www.youtube.com/watch?v=K1bIbxgcF-4&t=109s) 展示了从艺人列表返回音乐菜单、再进入 Cover Flow 的过程。这里保留项目原版机身和标题栏，按录像中左右栏的移动方式实现转场。退出 Cover Flow 时，两栏从外侧向中间合拢，参见 [Ars Technica 的实机评测](https://arstechnica.com/gadgets/2007/09/the-ipod-gets-a-makeover-a-review-of-the-ipod-nano-and-ipod-classic/)。时长为近似值。开启系统「减弱动态效果」时会直接切换页面。
 
 ### Shuffle 4
 
@@ -47,13 +49,15 @@
 范围是**已授权的个人曲库**。应用通过 [MusicAuthorization](https://developer.apple.com/documentation/musickit/musicauthorization) 请求许可，以 [MusicLibraryRequest](https://developer.apple.com/documentation/musickit/musiclibraryrequest) 分页读取歌曲、艺人、专辑、封面和列表，用 [ApplicationMusicPlayer](https://developer.apple.com/documentation/musickit/applicationmusicplayer) 播放。没有全目录搜索。
 
 1. 为运行目标选择正确的团队和签名。按 [Apple 的配置说明](https://developer.apple.com/help/account/services/musickit) 在实际 App ID 的 App Services 中启用 **MusicKit**。本地临时签名仅用于离线验证。
-2. 在应用设置中选择“授权并读取 Apple Music”。拒绝时保留本地访问，已授权但为空和读取失败会分别显示。可随时切回本地曲库。
+2. 在 **Classic → 设置 → 曲库与媒体** 中选择“授权并读取 Apple Music”。拒绝时保留本地访问，已授权但为空和读取失败会分别显示。可随时切回本地曲库。
 3. Apple Music 使用设备系统音量。实体 iPhone 和 iPad 显示 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview) 控件，Mac 和模拟器显示系统音量提示。本地音量限制作用于本地音乐。
+
+**专辑合并** 使用 [MusicLibrarySectionedRequest](https://developer.apple.com/documentation/musickit/musiclibrarysectionedrequest) 按曲库专辑标识分组。Cover Flow 和「音乐 → 专辑」共用分组。封面网址不同、缺图、客串艺人和多碟曲目都可以归入同一张专辑。翻面时按碟号和曲号排序，原曲库及播放列表顺序不变。曲库未提供专辑标识时按专辑名和专辑艺人匹配，缺少专辑艺人时采用演唱者。同名、同艺人的多个版本需要专辑标识才能准确区分。本地文件按专辑和专辑艺人归组。若同名专辑只有一位演唱者，个别曲目缺少封面也可合并。
 
 ## 开发与测试
 
 - `Models/MusicPlayerFunction.swift` 负责共享播放状态，`PlaybackQueue.swift` 维护队列和历史。`MediaLibrary.swift` 读取本地文件，`PersonalMusic.swift` 隔离 MusicKit。元数据读取使用 [AVFoundation 异步加载](https://developer.apple.com/documentation/avfoundation/loading-media-data-asynchronously)，状态更新遵循 [Swift 并发与主执行器隔离](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/)。
-- `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
+- `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ClassicSlide.swift` 计算左右栏、整页和专辑翻面的进度，由 [TimelineView](https://developer.apple.com/documentation/swiftui/timelineview) 刷新。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
 - 自动测试要求 Xcode、Python 3、FFmpeg 和 ffprobe。模拟器回归、界面测试使用已启动的模拟器。下列命令在仓库根目录执行，将 `SIMULATOR_UDID` 设为实际设备标识。
 
 ```sh
@@ -65,7 +69,7 @@ python3 tools/run-ui-regressions.py --device "$SIMULATOR_UDID" --media
 python3 tools/format-swift.py --check
 ```
 
-**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测优先路径。
+**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测选歌路径。`--media --only testMergedMusicLibrary` 在临时工程中用合成的 MusicKit 元数据模拟授权，验证三首歌合为一张封面、翻面选歌、跨碟切歌及返回。测试服务只放进临时工程。
 
 **人工验收** 仍需在实际授权的设备上检查 Apple Music 读取与播放、真实外放与语音、实体触感、运动计步以及[麦克风录音](https://developer.apple.com/documentation/avfaudio/avaudiorecorder)。自动测试对账号授权和传感器数据使用可控的测试输入。
 

@@ -3,24 +3,16 @@ import SwiftUI
 struct MusicPlaying: View {
 	@ObservedObject var vm: MusicPlayerViewModel
 	@EnvironmentObject private var menu: MenuCase
+	let layer: PlaybackLayer
 
 	var body: some View {
 		if let song = vm.current_song, !vm.preparing {
-			VStack(spacing: 0) {
-				HStack(spacing: 6) {
-					Text(
-						"\(vm.queue.cursor + 1) / \(vm.queue.group.indices.count)"
-					)
+			VStack(spacing: 10) {
+				HStack {
 					Spacer()
-					Text(menu.label(menu.layer.rawValue))
-						.foregroundStyle(
-							menu.layer == .info
-								? Color
-									.secondary
-								: Color.blue
-						)
-						.accessibilityIdentifier(
-							"classic.layer")
+					if layer != .info {
+						Text(menu.label(layer.rawValue))
+					}
 					if vm.shuffleEnabled {
 						Image(systemName: "shuffle")
 					}
@@ -33,13 +25,20 @@ struct MusicPlaying: View {
 								: "repeat")
 					}
 				}
-				.font(.system(size: 12, weight: .medium))
-				.foregroundStyle(.secondary)
-				.frame(height: 23)
-				if menu.layer == .details {
+				.frame(height: 14)
+				.font(.caption)
+				.foregroundColor(.gray)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(menu.label(layer.rawValue))
+				.accessibilityValue(
+					"\(vm.queue.cursor + 1) / \(vm.queue.group.indices.count)"
+				)
+				.accessibilityIdentifier("classic.layer")
+
+				if layer == .details {
 					details(song)
 				} else {
-					HStack(spacing: 13) {
+					HStack(spacing: 10) {
 						cover(song)
 						VStack(
 							alignment: .leading,
@@ -49,6 +48,7 @@ struct MusicPlaying: View {
 								text: song.name
 							)
 							.id(song.id)
+							.foregroundStyle(.black)
 							.accessibilityElement(
 								children:
 									.ignore
@@ -59,67 +59,88 @@ struct MusicPlaying: View {
 							.accessibilityIdentifier(
 								"classic.track")
 							Text(song.artist)
-							if !song.album.isEmpty {
-								Text(song.album)
-							}
+							Text(song.album)
 						}
-						.font(.system(size: 14))
+						.font(.subheadline)
+						.foregroundColor(.gray)
 						.lineLimit(1)
 						.frame(
 							maxWidth: .infinity,
 							alignment: .leading)
-					}.frame(height: 122)
-					controls.frame(height: 39)
+					}
+					controls.frame(width: 250, height: 20)
 				}
 			}
-			.padding(.horizontal, 12)
-			.padding(.vertical, 4)
+			.frame(width: 250)
+			.padding()
 			.frame(width: 288, height: 192)
 		} else {
 			ClassicEmpty()
 		}
 	}
 
+	@ViewBuilder private func artwork(_ song: Song) -> some View
+	{
+		if song.hasArtwork {
+			TrackArtwork(song: song, size: 100)
+		} else {
+			Image(systemName: "music.note").resizable()
+				.frame(width: 100, height: 100)
+				.foregroundStyle(.gray.opacity(0.5))
+		}
+	}
+
 	private func cover(_ song: Song) -> some View
 	{
-		let artwork = TrackArtwork(song: song, size: 98)
-		return VStack(spacing: 0) {
-			artwork.overlay(
-				Rectangle().stroke(
-					.black.opacity(0.18), lineWidth: 0.5)
-			)
-			.shadow(color: .black.opacity(0.25), radius: 2, y: 2)
-			artwork.scaleEffect(y: -1)
-				.frame(height: 14, alignment: .top).clipped()
+		ZStack {
+			artwork(song)
+			artwork(song)
+				.scaleEffect(y: -1)
 				.mask(
 					LinearGradient(
 						colors: [
-							.white.opacity(0.27),
-							.clear
-						], startPoint: .top,
-						endPoint: .bottom))
+							.white.opacity(0.3),
+							.white.opacity(0.1)
+						]
+							+ Array(
+								repeating: Color
+									.clear,
+								count: 8),
+						startPoint: .top,
+						endPoint: .bottom)
+				)
+				.offset(y: 100)
 		}
-		.rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0))
+		.rotation3DEffect(
+			.degrees(song.hasArtwork ? 15 : 30),
+			axis: (x: 0, y: 1, z: 0))
 	}
 
 	@ViewBuilder private var controls: some View {
-		switch menu.layer {
+		switch layer {
 		case .volume:
 			if vm.source == .appleMusic {
 				SystemMusicVolume()
 			} else {
-				HStack {
-					Image(systemName: "speaker.fill")
-					bar(
-						value: Double(
-							vm.current_volume),
-						thumb: true)
-					Text(
-						"\(Int((vm.current_volume * 100).rounded()))%"
+				ZStack(alignment: .leading) {
+					RoundedRectangle(cornerRadius: 5).fill(
+						.gray.opacity(0.3))
+					RoundedRectangle(cornerRadius: 5).fill(
+						.blue
 					)
-					.accessibilityIdentifier(
-						"classic.volume")
-				}.font(.system(size: 12).monospacedDigit())
+					.frame(
+						width: 250
+							* CGFloat(
+								vm
+									.current_volume
+							))
+				}
+				.frame(width: 250, height: 8)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(
+					"\(Int((vm.current_volume * 100).rounded()))%"
+				)
+				.accessibilityIdentifier("classic.volume")
 			}
 		case .rating:
 			HStack {
@@ -136,44 +157,58 @@ struct MusicPlaying: View {
 			.accessibilityLabel("\(vm.currentRating) / 5")
 			.accessibilityIdentifier("classic.rating")
 		default:
-			HStack(spacing: 6) {
-				Text(playbackTime(vm.current_time))
+			HStack(spacing: 8) {
+				Text(time(vm.current_time))
+					.frame(width: 40)
 					.accessibilityIdentifier(
 						"classic.elapsed")
-				bar(
-					value: vm.current_time
-						/ max(vm.duration, 0.001),
-					thumb: menu.layer == .seek)
-				Text(
-					"−"
-						+ playbackTime(
-							max(
-								0,
-								vm.duration
-									- vm
-									.current_time
-							)))
-			}.font(.system(size: 12).monospacedDigit())
+				progress
+				Text("-" + time(vm.duration - vm.current_time))
+					.frame(width: 40, alignment: .trailing)
+			}
+			.font(.caption.monospacedDigit())
+			.lineLimit(1).minimumScaleFactor(0.7)
+			.foregroundColor(.gray)
+			.offset(y: 10)
 		}
 	}
 
-	private func bar(value: Double, thumb: Bool) -> some View
-	{
+	private var progress: some View {
+		let value = vm.current_time / max(vm.duration, 0.001)
 		let fraction = value.isFinite ? min(1, max(0, value)) : 0
-		return GeometryReader { geometry in
-		  ZStack(alignment: .leading) {
-		    Capsule().fill(Color(white: 0.87).gradient)
-		    Capsule().fill(Color.blue.gradient).frame(width: fraction * geometry.size.width)
-		    if thumb {
-		      RoundedRectangle(cornerRadius: 3).fill(.white)
-		        .overlay(RoundedRectangle(cornerRadius: 3).stroke(.blue, lineWidth: 1.5))
-		        .frame(width: 8, height: 16)
-		        .offset(x: fraction * max(0, geometry.size.width - 8))
-		    }
-		  }
-		  .frame(height: 10)
+		let pale = Color(red: 0.7, green: 0.85, blue: 1)
+		return ZStack(alignment: .leading) {
+			LinearGradient(
+				colors: [
+					.gray.opacity(0.3), .white,
+					.gray.opacity(0.3)
+				],
+				startPoint: .top, endPoint: .bottom)
+			LinearGradient(
+				colors: [pale, .blue, pale], startPoint: .top,
+				endPoint: .bottom
+			)
+			.frame(width: fraction * 150)
+			if layer == .seek {
+				RoundedRectangle(cornerRadius: 3).fill(.white)
+					.overlay(
+						RoundedRectangle(
+							cornerRadius: 3
+						).stroke(.blue, lineWidth: 1.5)
+					)
+					.frame(width: 8, height: 16)
+					.offset(x: fraction * 142)
+			}
 		}
-		.frame(height: 10)
+		.frame(width: 150, height: 10)
+	}
+
+	private func time(_ seconds: TimeInterval) -> String
+	{
+		let value = Int(
+			seconds.isFinite ? max(0, min(seconds, 999_999_999)) : 0
+		)
+		return String(format: "%02d:%02d", value / 60, value % 60)
 	}
 
 	private func details(_ song: Song) -> some View
@@ -191,7 +226,7 @@ struct MusicPlaying: View {
 				.foregroundStyle(.secondary)
 		}
 		.font(.system(size: 12))
-		.frame(height: 161)
+		.frame(height: 130)
 	}
 
 	private func detail(_ label: String, _ value: String) -> some View

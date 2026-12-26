@@ -1,62 +1,52 @@
 import SwiftUI
 
+extension ShellFinish {
+	/// Classic and Shuffle use the original Silver asset, independent of nano.
+	var caseColor: Color { self == .silver ? Color(.silver) : color }
+}
+
 struct iPodClassic: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@EnvironmentObject private var menu: MenuCase
 	@EnvironmentObject private var settings: AppPreferences
 
+	static let size = CGSize(width: 339.9, height: 569.25)
+
 	var body: some View {
-		let metal = settings.finish.color
 		ZStack(alignment: .top) {
-			RoundedRectangle(cornerRadius: 30, style: .continuous)
-				.fill(
-					LinearGradient(
-						colors: [
-							metal,
-							metal.opacity(0.85),
-							metal
-						],
-						startPoint: .leading,
-						endPoint: .trailing)
-				)
-				.overlay {
-					RoundedRectangle(
-						cornerRadius: 30,
-						style: .continuous
-					)
+			RoundedRectangle(
+				cornerSize: CGSize(width: 30, height: 30)
+			)
+			.frame(width: Self.size.width, height: Self.size.height)
+			.foregroundStyle(settings.finish.caseColor)
+			.overlay(
+				RoundedRectangle(cornerRadius: 30)
 					.fill(
 						LinearGradient(
 							colors: [
 								.white.opacity(
-									0.36),
-								.clear,
-								.black.opacity(
-									0.08)
+									0.4),
+								.clear
 							],
 							startPoint: .top,
-							endPoint: .bottom))
-				}
-				.overlay {
-					RoundedRectangle(
-						cornerRadius: 30,
-						style: .continuous
+							endPoint: .center)
 					)
-					.strokeBorder(
-						.white.opacity(0.55),
-						lineWidth: 1.5)
-				}
-				.shadow(
-					color: .black.opacity(0.24), radius: 12,
-					y: 7)
+					.blendMode(.screen)
+			)
+			.shadow(color: .grey, radius: 10)
+
 			VStack(spacing: 20) {
-				Screen()
-					.frame(height: 275)
+				Screen().frame(height: 275)
 				ClickWheel { input in
-					menu.handle(input, player: vm)
+					menu.handle(
+						input, player: vm,
+						preferences: settings)
 				}
 			}
 		}
-		.frame(width: 340, height: 569)
+		.sheet(isPresented: $menu.showsLibrary) {
+			LibraryManager().environmentObject(vm)
+		}
 		.onDisappear {
 			menu.hideLetter()
 			menu.stopVideo()

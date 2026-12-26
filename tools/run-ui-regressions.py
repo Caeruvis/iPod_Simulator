@@ -64,7 +64,16 @@ def main():
         pbx.write_text(text.replace('name.zherenyang.Pod-Sim', identifier)
                       .replace('local.ipod.simulator.uitests', test_id))
         if args.media:
-            fixtures(temp / 'iPod Simulator')
+            app = temp / 'iPod Simulator'
+            fixtures(app)
+            # The synthetic authorization service never enters the production app.
+            shutil.copyfile(root / 'tests/LibraryFixtures.swift', app / 'LibraryFixtures.swift')
+            entry = app / 'PodSimApp.swift'
+            source = entry.read_text()
+            initializer = 'private var player = MusicPlayerViewModel()'
+            if source.count(initializer) != 1:
+                raise SystemExit('The test player injection point has changed.')
+            entry.write_text(source.replace(initializer, 'private var player = LibraryFixtures.makePlayer()'))
         command = [
             'xcodebuild', '-project', project, '-scheme', 'Interaction Tests', '-configuration', 'Debug',
             '-destination', f'platform=iOS Simulator,id={args.device}',

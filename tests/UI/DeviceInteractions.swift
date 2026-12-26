@@ -4,11 +4,12 @@ import XCTest
 final class DeviceInteractions: XCTestCase {
     private let app = XCUIApplication()
 
-    private func launch(_ device: String = "iPod Classic") {
+    private func launch(_ device: String = "iPod Classic", testLibrary: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-app.device", device, "-app.sounds", "NO", "-app.voiceOver", "NO",
                                "-app.haptics", "NO", "-play.shuffle", "NO", "-play.repeat", "全部",
                                "-classic.english", "NO", "-classic.extended", "NO"]
+        if testLibrary { app.launchArguments.append("--test-merged-library") }
         app.launch()
         XCTAssertTrue(element("app.settings").waitForExistence(timeout: 10))
     }
@@ -77,12 +78,15 @@ final class DeviceInteractions: XCTestCase {
         capture("classic-root")
         press()
         require("classic.title", "音乐")
+        capture("classic-music")
         rotate(1)
         XCTAssertTrue(element("classic.row.1").isSelected)
         press()
         require("classic.title", "歌曲")
         #if MEDIA_FIXTURES
+        capture("classic-songs")
         rotate(1)
+        capture("classic-selection")
         press()
         require("classic.layer", "歌曲信息")
         require("classic.track", "Second")
@@ -105,6 +109,7 @@ final class DeviceInteractions: XCTestCase {
         press(0.89, 0.5)
         require("classic.track", "Third")
         require("classic.layer", "歌曲信息")
+        capture("classic-third")
         press()
         require("classic.layer", "进度")
         require("classic.track", "Third")
@@ -251,6 +256,7 @@ final class DeviceInteractions: XCTestCase {
         require("classic.wheel")
         rotate(1); press()
         require("classic.title", "视频")
+        capture("classic-videos")
         rotate(1); rotate(-1); press()
         #if MEDIA_FIXTURES
         pause()
@@ -261,6 +267,7 @@ final class DeviceInteractions: XCTestCase {
         menu()
         rotate(1); press()
         require("classic.title", "照片")
+        capture("classic-photos")
         rotate(1); rotate(-1); press()
         #if MEDIA_FIXTURES
         rotate(1)
@@ -279,7 +286,20 @@ final class DeviceInteractions: XCTestCase {
         launch()
         tap("app.settings")
         require("device.classic")
+        require("device.shuffle")
+        require("device.nano")
+        XCTAssertTrue(element("device.classic").isSelected)
+        XCTAssertTrue(app.staticTexts["选择设备风格"].exists)
+        XCTAssertFalse(element("playlist.create").exists)
+        XCTAssertFalse(element("app.done").exists)
+        XCTAssertFalse(app.navigationBars.firstMatch.exists)
+        pause(0.5)
         capture("app-settings")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        pause(0.5)
+        require("classic.wheel")
+        XCTAssertFalse(element("device.classic").exists)
+        tap("app.settings")
         tap("device.nano")
         require("nano.app.music")
         pause()
@@ -434,6 +454,32 @@ final class DeviceInteractions: XCTestCase {
         require("classic.rating", "0 / 5")
     }
 
+    func testMergedMusicLibrary() {
+        launch(testLibrary: true)
+        rotate(5); press()
+        require("classic.title", "设置")
+        rotate(7); press()
+        tap("app.appleMusic")
+        XCTAssertTrue(app.staticTexts["3 首 · 1 张专辑 · 0 个列表"].waitForExistence(timeout: 5))
+        capture("library-merged")
+        tap("app.done")
+        menu(); rotate(-5); press(); press()
+        require("classic.cover", "Shared")
+        rotate(1)
+        require("classic.cover", "Shared")
+        capture("library-single-cover")
+        press(); rotate(1)
+        XCTAssertEqual(element("classic.cover").value as? String, "歌曲 2")
+        capture("library-album-tracks")
+        press()
+        require("classic.track", "Two")
+        press(0.89, 0.5)
+        require("classic.track", "Three")
+        menu()
+        require("classic.cover", "Shared")
+        XCTAssertEqual(element("classic.cover").value as? String, "歌曲 2")
+    }
+
     func testUserPlaylistAndPausedHandoff() {
         launch()
         press(); rotate(1); press(); rotate(1); press()
@@ -450,7 +496,16 @@ final class DeviceInteractions: XCTestCase {
         require("classic.layer", "进度")
         require("classic.elapsed", position)
 
-        tap("app.settings")
+        menu(); menu(); menu()
+        require("classic.title", "iPod")
+        rotate(5); press()
+        require("classic.title", "设置")
+        rotate(7)
+        XCTAssertTrue(element("classic.row.7").isSelected)
+        capture("classic-library-row")
+        press()
+        require("app.done")
+        capture("classic-library")
         let create = element("playlist.create")
         for _ in 0..<4 where !create.isHittable { app.swipeUp() }
         tap("playlist.create")
@@ -460,6 +515,10 @@ final class DeviceInteractions: XCTestCase {
         capture("playlist-editor")
         tap("playlist.save")
         tap("app.done")
+        require("classic.title", "设置")
+        XCTAssertTrue(element("classic.row.7").isSelected)
+        menu(); rotate(-1); press()
+        require("classic.track", "Second")
         device("shuffle")
         element("shuffle.voice").press(forDuration: 0.7)
         require("shuffle.selection")

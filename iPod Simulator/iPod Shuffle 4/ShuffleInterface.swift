@@ -6,82 +6,17 @@ struct iPodShuffle: View {
 	@EnvironmentObject private var settings: AppPreferences
 	@Environment(\.scenePhase) private var phase
 
+	static let size = CGSize(width: 375, height: 375)
+
 	var body: some View {
-		VStack(spacing: 0) {
-			HStack(spacing: 8) {
-				Spacer()
-				key(.voice, "waveform", size: 38)
-					.background(
-						Color(
-							UIColor
-								.secondarySystemFill
-						), in: Circle())
-				Picker(
-					"播放模式",
-					selection: Binding(
-						get: { controller.mode },
-						set: { controller.switchTo($0) }
-					)
-				) {
-					Image(systemName: "shuffle")
-						.accessibilityLabel("随机播放").tag(
-							ShuffleSwitch.shuffle)
-					Image(systemName: "repeat")
-						.accessibilityLabel("重复播放").tag(
-							ShuffleSwitch.repeatAll)
-					Text("OFF").tag(ShuffleSwitch.off)
-				}
-				.pickerStyle(.segmented)
-				.frame(width: 144)
-				.accessibilityIdentifier("shuffle.mode")
-			}
-			.padding(.bottom, 8)
-			HStack(spacing: 0) {
-				Spacer()
-				topSwitch.offset(
-					y: controller.pressed == .voice ? 3 : 0)
-				topSwitch.offset(
-					x: 34 + CGFloat(
-						controller.mode.rawValue) * 43
-				)
-				.animation(
-					.easeInOut(duration: 0.2),
-					value: controller.mode)
-			}.padding(.trailing, 120)
-			ZStack {
-				caseSurface
-				Circle().strokeBorder(.black, lineWidth: 60)
-					.frame(width: 260, height: 260)
-					.overlay {
-						Circle().stroke(
-							.white.opacity(0.32),
-							lineWidth: 8
-						)
-						.frame(width: 204, height: 204)
-						.blur(radius: 10)
-					}
-				key(.plus, "plus", size: 60).offset(y: -101)
-				key(
-					.previous, "backward.end.alt.fill",
-					size: 60
-				).offset(x: -101)
-				key(.next, "forward.end.alt.fill", size: 60)
-					.offset(x: 101)
-				key(.minus, "minus", size: 60).offset(y: 101)
-				key(
-					.center,
-					controller.locked
-						? "lock.fill"
-						: "playpause.fill", size: 140
-				)
-				.background(
-					settings.finish.color.gradient,
-					in: Circle())
-			}
-			.frame(width: 327, height: 300)
-			status.frame(height: 61)
+		ZStack {
+			mode_controls
+			device_shell
 		}
-		.frame(width: 327, height: 420)
+		.overlay(alignment: .bottom) {
+			// Transient feedback never moves the shell or the physical switches.
+			status.frame(width: 300, height: 52).offset(y: 23)
+		}
 		.onAppear { controller.attach(vm, settings: settings) }
 		.onDisappear { controller.detach() }
 		.onChange(of: phase) { _, value in
@@ -134,83 +69,159 @@ struct iPodShuffle: View {
 		}
 	}
 
-	private var caseSurface: some View {
-		let metal = settings.finish.color
-		return RoundedRectangle(cornerRadius: 5)
-			.fill(
-				LinearGradient(
-					colors: [metal, metal, metal],
-					startPoint: .leading,
-					endPoint: .trailing)
-			)
-			.overlay {
-				RoundedRectangle(cornerRadius: 5)
-					.fill(
-						LinearGradient(
-							stops: [
-								.init(
-									color:
-										.black
-										.opacity(
-											0.4
-										),
-									location:
-										0
-								),
-								.init(
-									color:
-										.white
-										.opacity(
-											0.2
-										),
-									location:
-										0.07
-								),
-								.init(
-									color:
-										.clear,
-									location:
-										0.16
-								),
-								.init(
-									color:
-										.clear,
-									location:
-										0.86
-								),
-								.init(
-									color:
-										.white
-										.opacity(
-											0.19
-										),
-									location:
-										0.94
-								),
-								.init(
-									color:
-										.black
-										.opacity(
-											0.36
-										),
-									location:
-										1
-								)
-							], startPoint: .leading,
-							endPoint: .trailing))
+	private var mode_controls: some View {
+		HStack(spacing: 0) {
+			key(.voice, "message", size: 28)
+			Picker(
+				"",
+				selection: Binding(
+					get: { controller.mode },
+					set: { controller.switchTo($0) }
+				)
+			) {
+				Image(systemName: "shuffle")
+					.accessibilityLabel("随机播放")
+					.tag(ShuffleSwitch.shuffle).font(
+						.system(size: 10))
+				Image(systemName: "repeat")
+					.accessibilityLabel("重复播放")
+					.tag(ShuffleSwitch.repeatAll).font(
+						.system(size: 10))
+				Text("OFF").tag(ShuffleSwitch.off).font(
+					.custom("MyriadPro-Regular", size: 10))
 			}
-			.shadow(color: .black.opacity(0.25), radius: 8, y: 5)
+			.frame(width: 100, height: 28)
+			.pickerStyle(.segmented)
+			.padding()
+			.accessibilityIdentifier("shuffle.mode")
+		}
+		.offset(x: 100, y: -187.5)
 	}
 
-	private var topSwitch: some View {
-		RoundedRectangle(cornerRadius: 1)
+	private var device_shell: some View {
+		VStack(spacing: 0) {
+			top_switches
+			ZStack {
+				case_surface
+				wheel_surface
+				Circle().foregroundStyle(
+					settings.finish.caseColor
+				)
+				.frame(width: 160, height: 160)
+				key(.plus, "plus", size: 60).offset(y: -105)
+				key(
+					.previous, "backward.end.alt.fill",
+					size: 60
+				).offset(x: -105)
+				key(
+					.center,
+					controller.locked
+						? "lock.fill"
+						: "playpause.fill", size: 140)
+				key(.next, "forward.end.alt.fill", size: 60)
+					.offset(x: 105)
+				key(.minus, "minus", size: 60).offset(y: 105)
+			}
+		}
+		.frame(width: Self.size.width, height: Self.size.height)
+	}
+
+	private var top_switches: some View {
+		HStack(spacing: 0) {
+			switch_surface
+				.offset(y: controller.pressed == .voice ? 3 : 0)
+				.animation(
+					.easeInOut(duration: 0.1),
+					value: controller.pressed == .voice
+				)
+				.offset(x: 50)
+			switch_surface
+				.offset(
+					x: 90 + CGFloat(
+						controller.mode.rawValue) * 20
+				)
+				.animation(
+					.easeInOut(duration: 0.2),
+					value: controller.mode)
+		}
+	}
+
+	private var switch_surface: some View {
+		Rectangle()
 			.fill(
 				LinearGradient(
-					colors: [.gray, .white, .gray],
-					startPoint: .leading,
-					endPoint: .trailing)
+					gradient: Gradient(stops: [
+						.init(
+							color: settings.finish
+								.caseColor,
+							location: 0),
+						.init(
+							color: .white,
+							location: 0.48),
+						.init(
+							color: .white,
+							location: 0.52),
+						.init(
+							color: settings.finish
+								.caseColor,
+							location: 1)
+					]), startPoint: .leading,
+					endPoint: .trailing
+				)
 			)
 			.frame(width: 25, height: 5)
+	}
+
+	private var case_surface: some View {
+		Rectangle()
+			.fill(
+				LinearGradient(
+					gradient: Gradient(stops: [
+						.init(
+							color: .gray,
+							location: 0),
+						.init(
+							color: settings.finish
+								.caseColor,
+							location: 0.08),
+						.init(
+							color: settings.finish
+								.caseColor,
+							location: 0.92),
+						.init(
+							color: .gray,
+							location: 1)
+					]), startPoint: .leading,
+					endPoint: .trailing
+				)
+			)
+			.frame(width: 327, height: 300)
+			.shadow(radius: 5, x: 0, y: 0)
+	}
+
+	private var wheel_surface: some View {
+		ZStack {
+			Circle().stroke(Color.black, lineWidth: 60)
+			wheel_highlight(from: .topLeading, to: .bottomTrailing)
+			wheel_highlight(from: .bottomTrailing, to: .topLeading)
+		}
+		.frame(width: 200, height: 200)
+	}
+
+	private func wheel_highlight(from start: UnitPoint, to end: UnitPoint)
+		-> some View
+	{
+		Circle()
+			.stroke(
+				LinearGradient(
+					gradient: Gradient(colors: [
+						.white.opacity(0.5),
+						.gray.opacity(0)
+					]),
+					startPoint: start, endPoint: end
+				), lineWidth: 10
+			)
+			.blur(radius: 10)
 	}
 
 	private func key(_ key: ShuffleKey, _ icon: String, size: CGFloat)
@@ -243,13 +254,21 @@ private struct ShuffleButton: View {
 		Image(systemName: icon)
 			.font(
 				.system(
-					size: key == .voice ? 17 : 24,
-					weight: .bold)
+					size: key == .voice ? 12 : 24,
+					weight: key == .plus || key == .minus
+						? .bold : .regular)
 			)
 			.foregroundStyle(ink)
-			.opacity(controller.pressed == key ? 0.42 : 1)
 			.frame(width: size, height: size)
-			.contentShape(Circle())
+			.background {
+				if key == .voice {
+					Circle().fill(
+						Color(UIColor.systemGray5))
+				}
+			}
+			.contentShape(
+				Circle().inset(by: key == .voice ? -8 : 0)
+			)
 			.gesture(
 				DragGesture(minimumDistance: 0)
 					.updating($tracking) { _, state, _ in

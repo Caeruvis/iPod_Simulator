@@ -14,60 +14,52 @@ struct ContentView: View {
 	@State private var showSettings = false
 
 	var body: some View {
-		ZStack {
-			LinearGradient(
-				colors: [
-					Color(
-						uiColor:
-							.secondarySystemBackground
-					), Color(uiColor: .systemBackground)
-				],
-				startPoint: .topLeading,
-				endPoint: .bottomTrailing
-			).ignoresSafeArea()
-			VStack(spacing: 0) {
-				HStack {
-					Spacer()
-					Button {
-						shuffle.clearTransient()
-						memos.stop()
-						radio.stop()
-						showSettings = true
-					} label: {
-						Image(systemName: "gearshape")
-							.font(
-								.system(
-									size:
-										21,
-									weight:
-										.medium
-								)
-							)
-							.frame(
-								width: 44,
-								height: 44
-							)
-							.background(
-								.thinMaterial,
-								in: Circle())
-					}
-					.foregroundStyle(.primary)
-					.accessibilityLabel("应用设置")
-					.accessibilityIdentifier("app.settings")
+		ZStack(alignment: .trailing) {
+			GeometryReader { available in
+			  VStack {
+			    HStack {
+			      Spacer()
+			      Button {
+			        shuffle.clearTransient()
+			        memos.stop()
+			        radio.stop()
+			        withAnimation(.easeInOut) { showSettings = true }
+			      } label: {
+			        Image(systemName: "gear")
+			          .font(.title)
+			          .padding()
+			      }
+			      .accessibilityLabel("设置")
+			      .accessibilityIdentifier("app.settings")
+			    }
+			    Spacer()
+			    fittedDevice(in: available.size)
+			    Spacer()
+			  }
+			}
+			.allowsHitTesting(!showSettings)
+			.accessibilityHidden(showSettings)
+
+			if showSettings {
+				Color.black.opacity(0.3)
+					.ignoresSafeArea()
+					.onTapGesture { closeSettings() }
+					.accessibilityLabel("关闭设置")
+					.accessibilityIdentifier(
+						"app.closeDrawer"
+					)
+					.transition(.opacity)
+					.zIndex(1)
+
+				SettingsView {
+					settings.device = $0
+					closeSettings()
 				}
-				.padding(.horizontal, 18).padding(.top, 6)
-				GeometryReader { geometry in
-				  let size = designSize
-				  let scale = max(
-				    0.1,
-				    min(
-				      1.16, (geometry.size.width - 24) / size.width,
-				      (geometry.size.height - 24) / size.height))
-				  device.frame(width: size.width, height: size.height)
-				    .scaleEffect(scale)
-				    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
-				}
-				.padding(.bottom, 22)
+				.frame(width: 250)
+				.frame(maxHeight: .infinity)
+				.background(.dynamicBgdWhite)
+				.transition(.move(edge: .trailing))
+				.zIndex(2)
 			}
 		}
 		.environmentObject(classic)
@@ -77,13 +69,6 @@ struct ContentView: View {
 		.environmentObject(memos)
 		.environmentObject(shuffle)
 		.preferredColorScheme(settings.appearance.scheme)
-		.sheet(isPresented: $showSettings) {
-			SettingsView()
-				.environmentObject(settings)
-				.environmentObject(vm)
-				.preferredColorScheme(
-					settings.appearance.scheme)
-		}
 		.onChange(of: phase) { _, newPhase in
 			if newPhase == .active {
 				vm.checkAuthorization()
@@ -106,15 +91,46 @@ struct ContentView: View {
 		}
 	}
 
-	private var designSize: CGSize {
+	private func closeSettings()
+	{
+		withAnimation(.easeInOut) { showSettings = false }
+	}
+
+	// Keep the original point sizes. Only shrink when available space is too small.
+	private func fittedDevice(in available: CGSize) -> some View
+	{
+		let size: CGSize
+		let maximumScale: CGFloat
 		switch settings.device {
 		case .classic:
-			CGSize(width: 340, height: 569)
+			size = iPodClassic.size
+			maximumScale = 1
 		case .shuffle:
-			CGSize(width: 327, height: 420)
+			size = iPodShuffle.size
+			maximumScale = 1
 		case .nano:
-			CGSize(width: 340, height: 360)
+			size = CGSize(width: 340, height: 360)
+			maximumScale = 1.16
 		}
+		let horizontalMargin: CGFloat =
+			settings.device == .shuffle ? 0 : 24
+		let verticalMargin: CGFloat =
+			settings.device == .shuffle ? 166 : 114
+		let scale = max(
+			0.1,
+			min(
+				maximumScale,
+				(available.width - horizontalMargin)
+					/ size.width,
+				(available.height - verticalMargin)
+					/ size.height))
+		return
+			device
+			.frame(width: size.width, height: size.height)
+			.scaleEffect(scale)
+			.frame(
+				width: size.width * scale,
+				height: size.height * scale)
 	}
 
 	@ViewBuilder private var device: some View {
@@ -131,6 +147,64 @@ struct ContentView: View {
 
 struct SettingsView: View {
 	@EnvironmentObject private var settings: AppPreferences
+	let select: (DeviceStyle) -> Void
+
+	var body: some View {
+		VStack(alignment: .leading) {
+			Text("设置")
+				.font(.title)
+				.foregroundStyle(.dynamicTextBlack)
+				.padding()
+			Divider()
+
+			VStack(alignment: .leading, spacing: 8) {
+				Text("选择设备风格")
+					.font(.headline)
+					.foregroundStyle(.dynamicTextBlack)
+				ForEach(DeviceStyle.allCases) { device in
+					let checked = settings.device == device
+					Button {
+						select(device)
+					} label: {
+						HStack {
+							Image(
+								systemName:
+									checked
+									? "largecircle.fill.circle"
+									: "circle"
+							)
+							.foregroundColor(.blue)
+							Text(
+								device
+									== .shuffle
+									? "iPod Shuffle"
+									: device
+										.rawValue
+							)
+							.foregroundStyle(
+								.dynamicTextBlack
+							)
+							Spacer()
+						}
+						.padding(.vertical, 4)
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.accessibilityIdentifier(
+						"device.\(String(describing: device))"
+					)
+					.accessibilityAddTraits(
+						checked ? .isSelected : [])
+				}
+			}
+			.padding()
+			Spacer()
+		}
+		.accessibilityAction(.escape) { select(settings.device) }
+	}
+}
+
+struct LibraryManager: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@Environment(\.dismiss) private var dismiss
 	@State private var importing = false
@@ -139,129 +213,36 @@ struct SettingsView: View {
 
 	var body: some View {
 		NavigationStack {
-			Form {
-				Section("设备") {
-					ForEach(DeviceStyle.allCases) {
-						device in
-						Button {
-							settings.device = device
-							dismiss()
-						} label: {
-							HStack {
-								Label(
-									device
-										.rawValue,
-									systemImage:
-										device
-										.symbol
-								)
-								.foregroundStyle(
-									.primary
-								)
-								Spacer()
-								if settings
-									.device
-									== device {
-									Image(
-										systemName:
-											"checkmark"
-									).bold()
-								}
-							}.contentShape(
-								Rectangle())
-						}
-						.accessibilityIdentifier(
-							"device.\(String(describing: device))"
-						)
-						.accessibilityAddTraits(
-							settings.device
-								== device
-								? .isSelected
-								: [])
-					}
-				}
-				Section("外观与反馈") {
-					Picker(
-						"机身颜色",
-						selection: $settings.finish
+			Form { librarySection }
+				.navigationTitle("曲库与媒体")
+				.navigationBarTitleDisplayMode(.inline)
+				.toolbar {
+					ToolbarItem(
+						placement: .confirmationAction
 					) {
-						ForEach(
-							ShellFinish.allCases,
-							id: \.self
-						) { finish in
-							Text(finish.rawValue)
-								.tag(finish)
+						Button("完成") { dismiss() }
+							.accessibilityIdentifier(
+								"app.done")
+					}
+				}
+				.fileImporter(
+					isPresented: $importing,
+					allowedContentTypes: types,
+					allowsMultipleSelection: true
+				) { result in
+					switch result {
+					case .success(let urls):
+						Task {
+							await vm.importFiles(
+								urls, kind: kind
+							)
 						}
+					case .failure(let error):
+						importError =
+							error
+							.localizedDescription
 					}
-					Picker(
-						"深色模式",
-						selection: $settings.appearance
-					) {
-						ForEach(
-							Appearance.allCases,
-							id: \.self
-						) { mode in
-							Text(mode.rawValue).tag(
-								mode)
-						}
-					}
-					Toggle("触感", isOn: $settings.haptics)
-						.accessibilityIdentifier(
-							"app.haptics")
-					Toggle("提示音", isOn: $settings.sounds)
-						.accessibilityIdentifier(
-							"app.sounds")
-					Toggle(
-						"Shuffle 语音播报",
-						isOn: $settings.voiceOver
-					).accessibilityIdentifier("app.voice")
 				}
-				librarySection
-				Section {
-					LabeledContent(
-						"版本",
-						value: Bundle.main.object(
-							forInfoDictionaryKey:
-								"CFBundleShortVersionString"
-						) as? String ?? "dev")
-					Link(
-						"项目源代码",
-						destination: URL(
-							string:
-								"https://github.com/Caeruvis/iPod_Simulator"
-						)!)
-					Text(
-						"iPod Simulator · © Caerulues · MIT"
-					).font(.footnote).foregroundStyle(
-						.secondary)
-				} header: {
-					Text("关于项目")
-				}
-			}
-			.navigationTitle("应用设置")
-			.navigationBarTitleDisplayMode(.inline)
-			.toolbar {
-				ToolbarItem(placement: .confirmationAction) {
-					Button("完成") { dismiss() }
-						.accessibilityIdentifier(
-							"app.done")
-				}
-			}
-			.fileImporter(
-				isPresented: $importing,
-				allowedContentTypes: types,
-				allowsMultipleSelection: true
-			) { result in
-				switch result {
-				case .success(let urls):
-					Task {
-						await vm.importFiles(
-							urls, kind: kind)
-					}
-				case .failure(let error):
-					importError = error.localizedDescription
-				}
-			}
 		}
 	}
 
@@ -337,7 +318,7 @@ struct SettingsView: View {
 					.footnote)
 			}
 		} header: {
-			Text("曲库与媒体")
+			Text("媒体来源")
 		} footer: {
 			Text(
 				"导入会保留原文件，在本机存储副本。导入音频后使用本地曲库。Apple Music 仅访问个人曲库，音量由系统控制。"

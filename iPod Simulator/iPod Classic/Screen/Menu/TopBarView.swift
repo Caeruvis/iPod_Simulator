@@ -12,6 +12,7 @@ struct TopBarView: View {
 	@StateObject private var monitor = BatteryMonitor()
 
 	let current_menu_title: String
+	var displayTitle: String? = nil
 
 	var body: some View {
 		ZStack {
@@ -21,7 +22,9 @@ struct TopBarView: View {
 			).frame(height: 24)
 
 			HStack {
-				Text(current_menu_title).lineLimit(1)
+				Text(displayTitle ?? current_menu_title)
+					.lineLimit(1)
+					.accessibilityLabel(current_menu_title)
 					.accessibilityIdentifier(
 						"classic.title"
 					).font(
@@ -32,21 +35,26 @@ struct TopBarView: View {
 
 				Spacer()
 
-				if vm.hasSelection && !vm.preparing {
-					Image(
-						systemName: vm.is_playing
-							? "play.fill"
-							: "pause.fill"
-					)
-					.font(
-						.system(
-							size: 12,
-							weight: .semibold)
-					)
-					.foregroundStyle(.blue.gradient)
-					.accessibilityLabel(
-						vm.is_playing ? "正在播放" : "已暂停")
-				}
+				Image(
+					systemName: vm.is_playing
+						? "pause.fill" : "play.fill"
+				)
+				.foregroundStyle(
+					LinearGradient(
+						colors: [
+							.blue,
+							.skyblue.opacity(
+								vm.is_playing
+									? 1
+									: 0.9),
+							.blue
+						],
+						startPoint: .top,
+						endPoint: .bottom)
+				)
+				.shadow(color: .gray, radius: 1)
+				.accessibilityLabel(
+					vm.is_playing ? "正在播放" : "播放")
 
 				BatteryIcon(
 					monitor: monitor,

@@ -5,52 +5,82 @@ import ImageIO
 struct PictureView: View {
 	@EnvironmentObject private var menu: MenuCase
 	@EnvironmentObject private var vm: MusicPlayerViewModel
+	let page: ClassicPage
+
 	var body: some View {
 		if vm.pictures.isEmpty {
 			ClassicEmpty(media: .photo)
-		} else if menu.page.photoOpen
-			&& vm.pictures.indices.contains(menu.selected_index) {
+		} else if page.photoOpen
+			&& vm.pictures.indices.contains(page.cursor) {
 			MediaThumbnail(
-				url: vm.pictures[menu.selected_index],
-				fullSize: true
+				url: vm.pictures[page.cursor], fullSize: true,
+				keepPrevious: true
 			)
-			.frame(width: 288, height: 216)
+			.frame(width: 288, height: 192)
 			.background(.black)
 			.onTapGesture { menu.back() }
 		} else {
-			ClassicMediaGrid(files: vm.pictures, video: false)
+			ClassicMediaGrid(
+				files: vm.pictures, video: false,
+				selection: page.cursor)
 		}
 	}
 }
 
 struct ClassicMediaGrid: View {
-	@EnvironmentObject private var menu: MenuCase
 	let files: [URL]
 	let video: Bool
+	let selection: Int
 
 	var body: some View {
-		let start = max(0, menu.selected_index / 4 - 1) * 4
-		let indices = files.indices.dropFirst(start).prefix(12)
-		LazyVGrid(
-			columns: Array(
-				repeating: GridItem(.fixed(66), spacing: 4),
-				count: 4), spacing: 4
-		) {
-			ForEach(indices, id: \.self) { index in
-				MediaThumbnail(url: files[index], video: video)
-					.frame(width: 66, height: 58)
-					.clipped()
-					.overlay(
-						Rectangle().strokeBorder(
-							index
-								== menu
-								.selected_index
-								? Color.blue
-								: .clear,
-							lineWidth: 3))
+		ScrollViewReader { proxy in
+			ScrollView {
+				LazyVGrid(
+					columns: Array(
+						repeating: GridItem(
+							.fixed(67), spacing: 4),
+						count: 4),
+					spacing: 4
+				) {
+					ForEach(files.indices, id: \.self) {
+						index in
+						MediaThumbnail(
+							url: files[index],
+							video: video
+						)
+						.frame(width: 67, height: 67)
+						.clipped()
+						.overlay {
+							RoundedRectangle(
+								cornerRadius: 4
+							)
+							.strokeBorder(
+								index
+									== selection
+									? Color
+										.blue
+									: .clear,
+								lineWidth: 3)
+						}
+						.id(index)
+						.accessibilityIdentifier(
+							"classic.media.\(index)"
+						)
+						.accessibilityAddTraits(
+							index == selection
+								? .isSelected
+								: [])
+					}
+				}
+				.padding(4)
+			}
+			.scrollIndicators(.hidden)
+			.onAppear { proxy.scrollTo(selection) }
+			.onChange(of: selection) { _, index in
+				proxy.scrollTo(index)
 			}
 		}
-		.padding(.top, 4)
+		.frame(width: 288, height: 192)
 	}
 }
 
@@ -58,6 +88,7 @@ struct MediaThumbnail: View {
 	let url: URL
 	var video = false
 	var fullSize = false
+	var keepPrevious = false
 	@State private var image: UIImage?
 	@State private var failed = false
 
@@ -76,7 +107,9 @@ struct MediaThumbnail: View {
 		  .clipped()
 		}
 		.task(id: url) {
-			image = nil
+			if !keepPrevious {
+				image = nil
+			}
 			failed = false
 			let size = fullSize ? 1_200 : 240
 			let result = await Self.load(

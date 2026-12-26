@@ -18,10 +18,13 @@ struct ReviewRegression {
   static func main() async {
     test_empty_library()
     test_album_grouping()
+    await test_library_albums()
     test_selection_and_modes()
     await test_playback_and_library()
     await test_transitions()
     await test_classic()
+    test_classic_motion()
+    test_in_device_preferences()
     await test_shuffle()
     await test_nano_and_preferences()
     test_wheel()
@@ -82,7 +85,19 @@ struct ReviewRegression {
     }
     var inputs = songs()
     inputs[1].artwork = image
-    expect(AlbumGrouping.make_albums(from: inputs).count == 4, "different artwork stays separate")
+    expect(AlbumGrouping.make_albums(from: inputs).count == 4, "ambiguous local compilations with differing artwork stay separate")
+    inputs[0].albumArtist = "Compilation"
+    inputs[1].albumArtist = "Compilation"
+    let tagged = AlbumGrouping.make_albums(from: inputs)
+    expect(tagged.count == 3 && tagged.contains { $0.song_indices == [0, 1] && $0.artworkIndex == 1 },
+           "shared local album artist merges mixed covers and finds a usable image")
+    var solo = inputs[0]
+    solo.albumArtist = ""
+    var sameArtist = solo
+    sameArtist.album = "shared"
+    sameArtist.artwork = image
+    expect(AlbumGrouping.make_albums(from: [solo, sameArtist]).count == 1,
+           "local songs by the same artist ignore missing cover art and album capitalization")
     model.songs = []
     expect(model.artists.isEmpty && model.albums.isEmpty, "derived library clears")
   }

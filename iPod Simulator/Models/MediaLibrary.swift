@@ -48,6 +48,14 @@ enum MediaKind: String, CaseIterable {
 	}
 }
 
+/// Library album identity and playback order are independent of per-song artwork.
+struct LibraryAlbumTrack {
+	var albumID: String?
+	var disc: Int?
+	var number: Int?
+	var artwork: MusicKit.Artwork?
+}
+
 struct Song: Identifiable {
 	let name: String
 	let artist: String
@@ -61,6 +69,7 @@ struct Song: Identifiable {
 	var localURL: URL?
 	var musicItem: MusicKit.Song?
 	var albumArtist = ""
+	var libraryTrack: LibraryAlbumTrack?
 
 	// Never persist a sandbox path or use the display title as identity.
 	var id: String {
@@ -79,7 +88,10 @@ struct Song: Identifiable {
 	var canMix: Bool {
 		kind == .music && (musicItem != nil || duration > 0)
 	}
-	var hasArtwork: Bool { artwork != nil || musicItem?.artwork != nil }
+	var musicArtwork: MusicKit.Artwork? {
+		musicItem?.artwork ?? libraryTrack?.artwork
+	}
+	var hasArtwork: Bool { artwork != nil || musicArtwork != nil }
 	var allowsResume: Bool { kind == .podcast || kind == .audiobook }
 
 	static func load(from file_name: String) async -> Song?
@@ -176,6 +188,7 @@ struct AlbumGroup: Identifiable {
 	let name: String
 	let artist: String
 	let artwork: UIImage?
+	let artworkIndex: Int?
 	let song_indices: [Int]
 }
 

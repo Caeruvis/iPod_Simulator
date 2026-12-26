@@ -10,6 +10,8 @@ import AVFoundation
 import UIKit
 
 struct VideoView: View {
+	let page: ClassicPage
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@EnvironmentObject private var menu: MenuCase
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@StateObject private var battery_monitor = BatteryMonitor()
@@ -44,13 +46,15 @@ struct VideoView: View {
 			} else {
 				VStack(spacing: 0) {
 					TopBarView(
-						current_menu_title: menu.title)
+						current_menu_title: menu.title(
+							for: page.state))
 					if vm.videos.isEmpty {
 						ClassicEmpty(media: .video)
 					} else {
 						ClassicMediaGrid(
 							files: vm.videos,
-							video: true
+							video: true,
+							selection: page.cursor
 						)
 						.frame(
 							height: 192,
@@ -70,13 +74,24 @@ struct VideoView: View {
 			if menu.videoControls {
 				VStack(spacing: 0) {
 					video_top_bar
-						.transition(.move(edge: .top))
+						.transition(
+							reduceMotion
+								? .identity
+								: .move(
+									edge:
+										.top
+								))
 
 					Spacer()
 
 					video_bottom_bar
 						.transition(
-							.move(edge: .bottom))
+							reduceMotion
+								? .identity
+								: .move(
+									edge:
+										.bottom
+								))
 				}
 			}
 		}

@@ -11,9 +11,6 @@ enum MenuState: Hashable {
 enum ClassicNavigationDirection { case forward, backward }
 
 enum ClassicMotion {
-	static let menu_transition = Animation.easeInOut(duration: 0.24)
-	static let cover_browse = Animation.easeInOut(duration: 0.26)
-	static let cover_open = Animation.easeInOut(duration: 0.48)
 	static let video_controls = Animation.easeOut(duration: 0.2)
 }
 
@@ -48,7 +45,25 @@ enum WheelInput: Equatable {
 
 struct ClassicPage: Equatable {
 	let state: MenuState
-	var cursor = 0
+	var cursor = 0 {
+		didSet {
+			firstVisible = max(
+				0,
+				min(
+					cursor,
+					max(firstVisible, cursor - capacity + 1)
+				))
+		}
+	}
+	private(set) var firstVisible = 0
+	var capacity: Int {
+		switch state {
+		case .songs, .tracks:
+			4
+		default:
+			8
+		}
+	}
 	var albumOpen = false
 	var albumRow = 0
 	var photoOpen = false
@@ -62,6 +77,12 @@ enum ClassicSetting: String, CaseIterable {
 	case eq = "均衡器"
 	case limit = "音量限制"
 	case language = "语言"
+	case library = "曲库与媒体"
+	case finish = "机身颜色"
+	case appearance = "深色模式"
+	case haptics = "触感"
+	case sounds = "提示音"
+	case voice = "Shuffle 语音播报"
 	case about = "关于本机"
 }
 
@@ -72,12 +93,12 @@ final class MenuCase: ObservableObject {
 	@Published private(set) var layer: PlaybackLayer = .info
 	@Published private(set) var navigation_direction:
 		ClassicNavigationDirection = .forward
-	@Published private(set) var is_merging_from_cover_flow = false
 	@Published private(set) var fast_scroll_letter: String?
 	@Published private(set) var videoPlayer: AVPlayer?
 	@Published private(set) var current_video: URL?
 	@Published private(set) var videoControls = false
 	@Published private(set) var videoPlaying = false
+	@Published var showsLibrary = false
 	@Published var extended = false {
 		didSet {
 			storage?.set(extended, forKey: "classic.extended")
@@ -105,7 +126,6 @@ final class MenuCase: ObservableObject {
 	private var fastSteps = 0
 	private var letterTask: Task<Void, Never>?
 	private var videoTask: Task<Void, Never>?
-	private var mergeTask: Task<Void, Never>?
 	private var trackID: String?
 	private let eqNames = ["关闭", "流行", "摇滚", "古典"]
 
@@ -160,11 +180,20 @@ final class MenuCase: ObservableObject {
 		"音量": "Volume", "评分": "Rating", "详情": "Details",
 		"暂无照片": "No Photos",
 		"暂无视频": "No Videos", "暂无歌曲": "No Songs", "暂无内容": "No items",
+		"曲库与媒体": "Library & Media", "机身颜色": "Finish",
+		"深色模式": "Dark Mode",
+		"提示音": "Clicker", "触感": "Haptics",
+		"Shuffle 语音播报": "Shuffle VoiceOver",
+		"银色": "Silver", "石墨": "Graphite", "海蓝": "Ocean", "玫红": "Rose",
+		"跟随系统": "System", "浅色": "Light", "深色": "Dark",
 		"本地": "Local", "所有歌曲": "All Songs", "系统": "System"
 	]
 
-	var title: String {
-		switch menu_state {
+	var title: String { title(for: menu_state) }
+
+	func title(for state: MenuState) -> String
+	{
+		switch state {
 		case .root:
 			"iPod"
 		case .music:
@@ -190,7 +219,10 @@ final class MenuCase: ObservableObject {
 		}
 	}
 
-	func value(for option: ClassicSetting, player: MusicPlayerViewModel)
+	func value(
+		for option: ClassicSetting, player: MusicPlayerViewModel,
+		preferences: AppPreferences? = nil
+	)
 		-> String
 	{
 		switch option {
@@ -210,13 +242,24 @@ final class MenuCase: ObservableObject {
 				: label("系统")
 		case .language:
 			english ? "English" : "简体中文"
-		case .about:
+		case .about, .library:
 			"›"
+		case .finish:
+			label((preferences?.finish ?? .silver).rawValue)
+		case .appearance:
+			label((preferences?.appearance ?? .system).rawValue)
+		case .haptics:
+			label(preferences?.haptics == true ? "开启" : "关闭")
+		case .sounds:
+			label(preferences?.sounds == true ? "开启" : "关闭")
+		case .voice:
+			label(preferences?.voiceOver == true ? "开启" : "关闭")
 		}
 	}
 
 	private func changeSetting(
-		_ item: ClassicSetting, _ player: MusicPlayerViewModel
+		_ item: ClassicSetting, _ player: MusicPlayerViewModel,
+		preferences: AppPreferences?
 	)
 	{
 		switch item {
@@ -242,6 +285,32 @@ final class MenuCase: ObservableObject {
 			english.toggle()
 		case .about:
 			navigate(to: .about)
+		case .library:
+			showsLibrary = true
+		case .finish:
+			if let preferences {
+				let choices = ShellFinish.allCases
+				let index =
+					choices.firstIndex(
+						of: preferences.finish) ?? 0
+				preferences.finish =
+					choices[(index + 1) % choices.count]
+			}
+		case .appearance:
+			if let preferences {
+				let choices = Appearance.allCases
+				let index =
+					choices.firstIndex(
+						of: preferences.appearance) ?? 0
+				preferences.appearance =
+					choices[(index + 1) % choices.count]
+			}
+		case .haptics:
+			preferences?.haptics.toggle()
+		case .sounds:
+			preferences?.sounds.toggle()
+		case .voice:
+			preferences?.voiceOver.toggle()
 		}
 	}
 
@@ -258,31 +327,18 @@ final class MenuCase: ObservableObject {
 		to next: ClassicPage, direction: ClassicNavigationDirection
 	)
 	{
-		mergeTask?.cancel()
-		is_merging_from_cover_flow =
-			menu_state == .coverflow && next.state == .music
-		if is_merging_from_cover_flow {
-			mergeTask = Task { [weak self] in
-				try? await Task.sleep(for: .milliseconds(300))
-				if !Task.isCancelled {
-					self?.is_merging_from_cover_flow = false
-				}
-			}
-		}
 		lastStep = .distantPast
 		fastSteps = 0
 		hideLetter()
 		layer = .info
 		navigation_direction = direction
-		withAnimation(ClassicMotion.menu_transition) { page = next }
+		page = next
 	}
 
 	func back()
 	{
 		if page.albumOpen {
-			withAnimation(ClassicMotion.cover_open) {
-				page.albumOpen = false
-			}
+			page.albumOpen = false
 		} else if page.photoOpen {
 			page.photoOpen = false
 		} else if videoPlayer != nil {
@@ -376,7 +432,10 @@ final class MenuCase: ObservableObject {
 		min(max(0, index), max(0, count - 1))
 	}
 
-	func handle(_ input: WheelInput, player: MusicPlayerViewModel)
+	func handle(
+		_ input: WheelInput, player: MusicPlayerViewModel,
+		preferences: AppPreferences? = nil
+	)
 	{
 		if player.playbackError != nil {
 			player.playbackError = nil
@@ -387,13 +446,13 @@ final class MenuCase: ObservableObject {
 			back()
 			normalize(using: player)
 		case .center:
-			center(player)
+			center(player, preferences: preferences)
 		case .holdCenter:
 			if menu_state == .now_playing
 				&& player.current_song != nil {
 				layer = .rating
 			} else {
-				center(player)
+				center(player, preferences: preferences)
 			}
 		case .rotate(let delta):
 			rotate(delta, player)
@@ -420,7 +479,9 @@ final class MenuCase: ObservableObject {
 		trackChanged(player.current_song?.id)
 	}
 
-	private func center(_ player: MusicPlayerViewModel)
+	private func center(
+		_ player: MusicPlayerViewModel, preferences: AppPreferences?
+	)
 	{
 		normalize(using: player)
 		let index = page.cursor
@@ -462,7 +523,9 @@ final class MenuCase: ObservableObject {
 							index - 2]))
 			}
 		case .settings:
-			changeSetting(ClassicSetting.allCases[index], player)
+			changeSetting(
+				ClassicSetting.allCases[index], player,
+				preferences: preferences)
 		case .about:
 			back()
 		case .picture:
@@ -516,9 +579,7 @@ final class MenuCase: ObservableObject {
 			}
 			let album = player.albums[index]
 			guard page.albumOpen else {
-				withAnimation(ClassicMotion.cover_open) {
-					page.albumOpen = true
-				}
+				page.albumOpen = true
 				return
 			}
 			let group = TrackGroup(

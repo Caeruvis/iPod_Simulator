@@ -15,6 +15,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		didSet {
 			catalog.removeAll()
 			albums = AlbumGrouping.make_albums(from: songs)
+			albumArtworkIndices = albums.compactMap(\.artworkIndex)
 			artists = Array(Set(songs.map(\.artist))).sorted()
 			allTracks = .all(songs)
 			artworkIndices = songs.indices.filter {
@@ -72,6 +73,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 
 	private(set) var allTracks: TrackGroup = .all([])
 	private(set) var artworkIndices: [Int] = []
+	private(set) var albumArtworkIndices: [Int] = []
 	private(set) var player: AVAudioPlayer?
 	private(set) var timer: Timer?
 	private var accessTask: Task<Void, Never>?

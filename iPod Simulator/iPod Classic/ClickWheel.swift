@@ -12,52 +12,84 @@ struct ClickWheel: View {
 	let send: (WheelInput) -> Void
 
 	private let diameter: CGFloat = 230
-	private var dark: Bool { settings.finish == .graphite }
-	private var ink: Color {
-		dark ? Color(white: 0.83) : Color(white: 0.49)
-	}
 
 	private var wheel: some View {
 		ZStack {
 			Circle()
-				.fill(
-					dark
-						? Color(white: 0.085)
-						: Color(white: 0.975)
-				)
-				.overlay(
-					Circle().strokeBorder(
-						.black.opacity(0.10),
-						lineWidth: 1.5)
-				)
-				.shadow(
-					color: .white.opacity(0.65),
-					radius: 0.5, y: 1)
+				.frame(width: diameter, height: diameter)
+				.foregroundColor(.white)
+				.shadow(color: .gray, radius: 1)
+
 			Circle()
-				.fill(settings.finish.color)
+				.fill(settings.finish.caseColor)
 				.frame(width: 90, height: 90)
-				.shadow(
-					color: .black.opacity(0.24), radius: 1.5
-				)
-				.scaleEffect(
-					pressing && centerDown && !dragged
-						? 0.96 : 1)
-			Group {
-				Text("MENU").font(
-					.system(size: 14, weight: .bold)
-				).offset(y: -89)
-				Image(systemName: "backward.end.alt.fill")
-					.offset(x: -88)
-				Image(systemName: "forward.end.alt.fill")
-					.offset(x: 88)
-				Image(systemName: "playpause.fill").offset(
-					y: 89)
-			}
-			.font(.system(size: 16, weight: .bold))
-			.foregroundStyle(ink)
+				.overlay { center_highlight }
+				.animation(
+					.easeInOut(duration: 0.15),
+					value: pressing)
+
+			// Keep all hits on the same drag surface, including drags starting on a glyph.
+			transport_controls.allowsHitTesting(false)
 		}
 		.frame(width: diameter, height: diameter)
 		.contentShape(Circle())
+	}
+
+	@ViewBuilder
+	private var center_highlight: some View {
+		if pressing && centerDown && !dragged && !cancelled {
+			center_shadow(
+				color: .white.opacity(0.5), offset: -2,
+				colors: [.clear, .button])
+			center_shadow(
+				color: .black.opacity(0.2), offset: 2,
+				colors: [.button, .clear])
+		} else {
+			Circle().fill(settings.finish.caseColor).frame(
+				width: 90, height: 90)
+		}
+	}
+
+	private func center_shadow(
+		color: Color, offset: CGFloat, colors: [Color]
+	) -> some View
+	{
+		Circle()
+			.stroke(color, lineWidth: 4)
+			.blur(radius: 4)
+			.offset(x: offset, y: offset)
+			.mask(
+				Circle().fill(
+					LinearGradient(
+						gradient: Gradient(
+							colors: colors),
+						startPoint: .topLeading,
+						endPoint: .bottomTrailing
+					)
+				)
+			)
+	}
+
+	private var transport_controls: some View {
+		VStack(spacing: 60) {
+			Text("MENU")
+				.foregroundStyle(.button)
+				.font(.custom("MyriadPro-Regular", size: 15))
+				.padding(10)
+			HStack(spacing: 140) {
+				transport_icon("backward.end.alt.fill")
+				transport_icon("forward.end.alt.fill")
+			}
+			transport_icon("playpause.fill")
+		}
+	}
+
+	private func transport_icon(_ name: String) -> some View
+	{
+		Image(systemName: name)
+			.font(.system(size: 15))
+			.foregroundStyle(.button)
+			.padding(10)
 	}
 
 	private var control: some View {

@@ -2,47 +2,6 @@ import AVFoundation
 import Foundation
 import MusicKit
 
-/// No account, network or library permission is needed in the simulator.
-@MainActor
-final class TestMusicService: PersonalMusic {
-  var authorization: MusicAuthorization.Status = .notDetermined
-  var response = LibrarySnapshot()
-  var fail = false
-  var delay: Duration = .zero
-  var state = MusicSnapshot(time: 0, playing: false)
-  var prepared: [String] = []
-  var repeatMode: RepeatMode?
-  var shuffle = false
-  var requests = 0
-  var reads = 0
-  func requestAccess() async -> MusicAuthorization.Status {
-    requests += 1
-    authorization = .denied
-    return authorization
-  }
-  func library() async throws -> LibrarySnapshot {
-    reads += 1
-    if fail { throw MusicError.library }
-    try await Task.sleep(for: delay)
-    return response
-  }
-  func setModes(shuffle: Bool, repeatMode: RepeatMode) {
-    self.shuffle = shuffle
-    self.repeatMode = repeatMode
-  }
-  func prepare(_ songs: [Song], startingAt offset: Int) async throws {
-    try await Task.sleep(for: delay)
-    if fail { throw MusicError.unavailable }
-    prepared = songs.map(\.name)
-    state = MusicSnapshot(position: offset, time: 0, playing: false)
-  }
-  func play() async throws { state.playing = true }
-  func pause() { state.playing = false }
-  func stop() { state = MusicSnapshot(time: 0, playing: false) }
-  func seek(_ seconds: TimeInterval) { state.time = seconds }
-  func snapshot() -> MusicSnapshot { state }
-}
-
 extension ReviewRegression {
   @MainActor static func test_playback_and_library() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

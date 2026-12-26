@@ -79,8 +79,9 @@ struct NanoEmpty: View {
 			} else {
 				Text(message)
 			}
-			Text("可在应用设置中导入本地文件").font(.caption).foregroundStyle(
-				.secondary)
+			Text("可在 Classic 的设置中导入媒体").font(.caption)
+				.foregroundStyle(
+					.secondary)
 		}
 		.font(.subheadline)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)

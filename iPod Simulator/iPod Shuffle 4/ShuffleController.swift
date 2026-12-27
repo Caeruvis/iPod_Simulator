@@ -56,7 +56,7 @@ final class ShuffleController: ObservableObject {
 
 	init(
 		output: ShuffleOutput? = nil,
-		selectionTimeout: Duration = .seconds(7)
+		selectionTimeout: Duration = .seconds(2)
 	)
 	{
 		self.output = output ?? SpeechHelper()
@@ -92,11 +92,10 @@ final class ShuffleController: ObservableObject {
 
 	func clearTransient()
 	{
+		endSelection()
 		cancelPress()
-		cancelSelection()
 		voiceTapTask?.cancel()
 		voiceTapTask = nil
-		output.stop()
 	}
 
 	func syncMode()
@@ -144,15 +143,15 @@ final class ShuffleController: ObservableObject {
 		guard canPress(key), pressed == nil else {
 			return
 		}
+		// A button is still in use until the finger lifts or leaves it.
+		selectionTask?.cancel()
+		selectionTask = nil
 		pressed = key
 		started = .now
 		seekEntry =
 			key == .next || key == .previous
 			? vm?.playbackEntry : nil
 		held = false
-		if candidate != nil {
-			scheduleTimeout()
-		}
 		holdTask = Task { [weak self] in
 			do {
 				try await Task.sleep(for: key.holdTime)
@@ -186,7 +185,7 @@ final class ShuffleController: ObservableObject {
 
 	func cancelPress(_ key: ShuffleKey? = nil)
 	{
-		if let key, pressed != key {
+		guard pressed != nil, key == nil || pressed == key else {
 			return
 		}
 		holdTask?.cancel()
@@ -195,6 +194,9 @@ final class ShuffleController: ObservableObject {
 		started = nil
 		seekEntry = nil
 		held = false
+		if candidate != nil {
+			scheduleTimeout()
+		}
 	}
 
 	private func holdTick(_ key: ShuffleKey) -> Bool
@@ -210,7 +212,7 @@ final class ShuffleController: ObservableObject {
 
 		if candidate != nil
 			&& (key == .voice || key == .next || key == .previous) {
-			// A held selector key is never reinterpreted as a seek after timeout.
+			// A held selector key browses once, without starting a seek.
 			if first {
 				cycle(key == .previous ? -1 : 1)
 			}
@@ -229,7 +231,6 @@ final class ShuffleController: ObservableObject {
 					$0.id == vm.queue.group.id
 				}) ?? vm.choices.first
 			announce(candidate?.name, cue: "sn01")
-			scheduleTimeout()
 			return false
 		case .center:
 			// Only a short press confirms a list. Locking leaves playback alone.
@@ -345,7 +346,7 @@ final class ShuffleController: ObservableObject {
 		}
 		let lists = vm.choices
 		guard !lists.isEmpty else {
-			cancelSelection()
+			endSelection()
 			noSongs()
 			return
 		}
@@ -354,7 +355,6 @@ final class ShuffleController: ObservableObject {
 		let next = lists[(current + step + lists.count) % lists.count]
 		self.candidate = next
 		announce(next.name)
-		scheduleTimeout()
 	}
 
 	private func confirm()
@@ -362,8 +362,7 @@ final class ShuffleController: ObservableObject {
 		guard let vm, let selected = candidate else {
 			return
 		}
-		cancelSelection()
-		output.stop()
+		endSelection()
 		guard
 			let list = vm.choices.first(where: {
 				$0.id == selected.id
@@ -383,23 +382,26 @@ final class ShuffleController: ObservableObject {
 
 	private func scheduleTimeout()
 	{
-		selectionTask?.cancel()
-		let delay = selectionTimeout
+		let deadline = ContinuousClock.now + selectionTimeout
 		selectionTask = Task { [weak self] in
-			try? await Task.sleep(for: delay)
-			guard !Task.isCancelled else {
+			try? await Task.sleep(
+				until: deadline, clock: .continuous)
+			guard !Task.isCancelled, let self, self.pressed == nil
+			else {
 				return
 			}
-			self?.candidate = nil
-			self?.output.stop()
+			self.endSelection()
 		}
 	}
 
-	private func cancelSelection()
+	private func endSelection()
 	{
 		selectionTask?.cancel()
 		selectionTask = nil
 		candidate = nil
+		// Use the same speech cleanup as a finished title announcement.
+		// The music player owns its current entry, play state and volume.
+		output.stop()
 	}
 
 	private func noSongs()

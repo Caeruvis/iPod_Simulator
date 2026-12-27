@@ -347,6 +347,33 @@ final class DeviceInteractions: XCTestCase {
         require("classic.playbackStatus", "已暂停")
     }
 
+    func testShuffleVoiceOverIdle() {
+        launch("iPod Shuffle 4")
+        require("shuffle.center")
+        app.segmentedControls.firstMatch.buttons.element(boundBy: 1).tap()
+        tap("shuffle.center")
+        // Holding the button is activity. The two seconds start when it is released.
+        element("shuffle.voice").press(forDuration: 2.85)
+        let selection = element("shuffle.selection")
+        XCTAssertTrue(selection.exists)
+        capture("shuffle-choice-open")
+        pause(0.8)
+        tap("shuffle.next")
+        pause(1.05)
+        XCTAssertTrue(selection.exists, "Browsing a list restarts the idle period")
+        pause(1.15)
+        capture("shuffle-choice-idle")
+        XCTAssertFalse(selection.exists, "The playlist should close after two idle seconds")
+        device("classic")
+        rotate(4); press()
+        require("classic.track", "First")
+        require("classic.playbackStatus", "正在播放")
+        device("shuffle")
+        tap("shuffle.next")
+        device("classic")
+        require("classic.track", "Second")
+    }
+
     func testShuffleScanBoundary() {
         launch("iPod Shuffle 4")
         require("shuffle.center")

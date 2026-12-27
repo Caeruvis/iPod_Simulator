@@ -142,7 +142,28 @@ extension ReviewRegression {
     expect(!controls.locked && !vm.is_ducked && vm.is_playing && service.state.playing
            && vm.current_song_index == 2 && vm.current_time == 0.3 && speech.utterances.count == beforeLock,
            "unlock keeps the new entry without asking the synthesizer to speak")
+    settings.sounds = false
+    controls.down(.voice)
+    try? await Task.sleep(for: .milliseconds(610))
+    controls.up(.voice)
+    expect(controls.candidate?.id == "all" && vm.is_ducked && speech.sharedSessions.last == false,
+           "a held VoiceOver key uses the same MusicKit speech session as a title")
+    let expired = speech.utterances.last!
+    try? await Task.sleep(for: .milliseconds(950))
+    tap(.minus)
+    service.state = MusicSnapshot(position: 0, time: 0.7, playing: true)
+    service.playbackChanged?()
+    try? await Task.sleep(for: .milliseconds(1300))
+    expect(controls.candidate != nil && vm.is_ducked, "a volume tap restarts the idle timer")
+    try? await Task.sleep(for: .milliseconds(900))
+    expect(controls.candidate == nil && !vm.is_ducked && vm.is_playing && service.state.playing
+           && vm.current_song_index == 0 && vm.current_time == 0.7 && output.updates.count == 2
+           && abs((output.level ?? 0) - 0.35) < 0.001,
+           "list timeout keeps the latest MusicKit entry, play state and user volume")
     speaker.announce("Power", cue: nil, player: vm)
+    speech.finish(expired)
+    await Task.yield()
+    expect(vm.is_ducked, "a late completion from the expired list does not stop new speech")
     let interrupted = speech.utterances.last!
     controls.switchTo(.off)
     speech.finish(interrupted)
@@ -161,6 +182,18 @@ extension ReviewRegression {
     try? await Task.sleep(for: .milliseconds(230))
     expect(vm.is_playing && vm.player === audio && audio?.isPlaying == true
            && abs((audio?.volume ?? 0) - 0.36) < 0.01, "ongoing local playback restores the latest volume")
+    controls.attach(vm, settings: settings)
+    controls.down(.voice)
+    try? await Task.sleep(for: .milliseconds(620))
+    controls.up(.voice)
+    tap(.plus)
+    let progress = vm.current_time
+    expect(vm.is_ducked && (audio?.volume ?? 1) < 0.1, "list narration ducks local music")
+    try? await Task.sleep(for: .milliseconds(2300))
+    expect(controls.candidate == nil && vm.player === audio && audio?.isPlaying == true
+           && vm.current_time > progress && !vm.is_ducked && abs((audio?.volume ?? 0) - 0.41) < 0.01,
+           "expired list restores the adjusted volume on the same playing track")
+    controls.detach()
     interrupt(session, .began)
     expect(!vm.is_playing && audio?.isPlaying == false, "a real app session interruption still pauses local audio")
     vm.songs = []
@@ -255,9 +288,7 @@ extension ReviewRegression {
     let settings = AppPreferences(defaults: nil)
     settings.haptics = false
     let probe = OutputProbe()
-    // Allow a center hold to lock while the playlist is still pending.
-    let listTimeout = ShuffleKey.center.holdTime + .milliseconds(450)
-    let shuffle = ShuffleController(output: probe, selectionTimeout: listTimeout)
+    let shuffle = ShuffleController(output: probe)
     func tap(_ key: ShuffleKey) { shuffle.down(key); shuffle.up(key) }
     func hold(_ key: ShuffleKey, _ millis: Int) async {
       shuffle.down(key)
@@ -299,13 +330,16 @@ extension ReviewRegression {
     vm.songs = Array(songs().prefix(3))
     vm.play_song(at: 0)
     let first = vm.player
-    await hold(.voice, 580)
-    expect(shuffle.candidate?.id == "all" && probe.sounds.last == "sn01", "voice hold announces current list")
+    await hold(.voice, 2750)
+    expect(shuffle.candidate?.id == "all" && probe.sounds.last == "sn01", "holding voice is not idle time")
+    try? await Task.sleep(for: .milliseconds(1100))
     tap(.next)
     expect(shuffle.candidate?.id == "all" && vm.current_song_index == 0, "single list cycles in place")
-    try? await Task.sleep(for: listTimeout + .milliseconds(110))
-    expect(shuffle.candidate == nil && vm.player === first && vm.current_time > 1 && vm.is_playing,
-           "timeout leaves live stream alone")
+    try? await Task.sleep(for: .milliseconds(1820))
+    expect(shuffle.candidate != nil && probe.playing, "selection is active until two seconds after browsing")
+    try? await Task.sleep(for: .milliseconds(380))
+    expect(shuffle.candidate == nil && !probe.playing && vm.player === first && vm.current_time > 1 && vm.is_playing,
+           "two idle seconds close selection and leave live playback alone")
     tap(.center)
     let pausedAt = vm.current_time
     vm.savePlaylist(name: "B then C", indices: [1, 2])
@@ -315,9 +349,14 @@ extension ReviewRegression {
     expect(shuffle.candidate?.name == "B then C" && vm.queue.group.id == "all", "voice cycles candidates only")
     tap(.next)
     expect(shuffle.candidate?.name == "C" && vm.player === first, "next cycles without transport")
-    try? await Task.sleep(for: listTimeout + .milliseconds(110))
-    expect(shuffle.candidate == nil && !vm.is_playing && vm.current_time == pausedAt && vm.player === first,
-           "paused timeout preserves track and position")
+    shuffle.down(.plus)
+    try? await Task.sleep(for: .milliseconds(2130))
+    expect(shuffle.candidate?.name == "C", "holding a volume key is not idle time")
+    shuffle.cancelPress(.plus)
+    try? await Task.sleep(for: .milliseconds(2210))
+    expect(shuffle.candidate == nil && !probe.playing && !vm.is_playing && vm.current_time == pausedAt
+           && vm.queue.group.id == "all" && vm.player === first,
+           "a drag out re-arms timeout and preserves the paused queue, track and position")
     await hold(.voice, 580)
     tap(.next); tap(.center)
     expect(vm.queue.group.name == "B then C" && vm.current_song_index == 1 && vm.is_playing,

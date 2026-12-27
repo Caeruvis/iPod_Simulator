@@ -23,6 +23,13 @@ enum ShuffleKey: String {
 			.milliseconds(450)
 		}
 	}
+
+	func seekStep(after duration: Duration) -> TimeInterval
+	{
+		let seconds = max(.zero, duration - holdTime) / .seconds(1)
+		let distance = min(10, 2 + seconds * 2)
+		return self == .previous ? -distance : distance
+	}
 }
 
 @MainActor
@@ -32,7 +39,6 @@ final class ShuffleController: ObservableObject {
 	@Published private(set) var candidate: TrackGroup?
 	@Published private(set) var pressed: ShuffleKey?
 	@Published private(set) var lastAnnouncement: String?
-	@Published private(set) var displayingVolume = false
 
 	let battery = BatteryNotice()
 	private let output: ShuffleOutput
@@ -43,9 +49,9 @@ final class ShuffleController: ObservableObject {
 	private var holdTask: Task<Void, Never>?
 	private var voiceTapTask: Task<Void, Never>?
 	private var selectionTask: Task<Void, Never>?
-	private var volumeTask: Task<Void, Never>?
 	private var held = false
 	private var started: ContinuousClock.Instant?
+	private var seekEntry: String?
 	private var lastMode: PlaybackMode?
 
 	init(
@@ -90,8 +96,6 @@ final class ShuffleController: ObservableObject {
 		cancelSelection()
 		voiceTapTask?.cancel()
 		voiceTapTask = nil
-		volumeTask?.cancel()
-		displayingVolume = false
 		output.stop()
 	}
 
@@ -142,6 +146,9 @@ final class ShuffleController: ObservableObject {
 		}
 		pressed = key
 		started = .now
+		seekEntry =
+			key == .next || key == .previous
+			? vm?.playbackEntry : nil
 		held = false
 		if candidate != nil {
 			scheduleTimeout()
@@ -186,6 +193,7 @@ final class ShuffleController: ObservableObject {
 		holdTask = nil
 		pressed = nil
 		started = nil
+		seekEntry = nil
 		held = false
 	}
 
@@ -200,7 +208,7 @@ final class ShuffleController: ObservableObject {
 			settings?.impact(.medium)
 		}
 
-		if candidate != nil {
+		if candidate != nil && key != .plus && key != .minus {
 			// A held selector key is never reinterpreted as a seek after timeout.
 			if first && key == .center {
 				confirm()
@@ -234,16 +242,18 @@ final class ShuffleController: ObservableObject {
 				cue: locked ? "sn07" : "sn06")
 			return false
 		case .next, .previous:
-			guard vm.current_song != nil else {
+			guard let seekEntry, let started else {
 				noSongs()
 				return false
 			}
-			vm.stepTime(key == .next ? 2 : -2, withinTrack: true)
-			return key == .next
-				? vm.current_time < vm.duration - 0.25
-				: vm.current_time > 0
+			// A boundary consumes this hold. Keep it marked as held until
+			// release so the up event cannot also skip a second song.
+			return vm.scanTrack(
+				by: key.seekStep(
+					after: started.duration(to: .now)),
+				from: seekEntry)
 		case .plus, .minus:
-			return volume(key, sound: first)
+			return volume(key)
 		}
 	}
 
@@ -262,7 +272,7 @@ final class ShuffleController: ObservableObject {
 			case .center:
 				confirm()
 			default:
-				_ = volume(key, sound: true)
+				_ = volume(key)
 			}
 			return
 		}
@@ -287,28 +297,20 @@ final class ShuffleController: ObservableObject {
 				vm.previous_song()
 			}
 		case .plus, .minus:
-			_ = volume(key, sound: true)
+			_ = volume(key)
 		}
 	}
 
-	private func volume(_ key: ShuffleKey, sound: Bool) -> Bool
+	private func volume(_ key: ShuffleKey) -> Bool
 	{
 		guard let vm else {
 			return false
 		}
-		displayingVolume = true
-		volumeTask?.cancel()
-		volumeTask = Task { [weak self] in
-			try? await Task.sleep(for: .seconds(2))
-			if !Task.isCancelled {
-				self?.displayingVolume = false
+		return vm.adjustVolume(by: key == .plus ? 0.05 : -0.05) {
+			if settings?.sounds == true && (held || !vm.is_playing) {
+				output.playVolumeStep()
 			}
 		}
-		let more = vm.adjustVolume(by: key == .plus ? 0.05 : -0.05)
-		if sound && !vm.is_playing {
-			announce(nil, cue: "sn00")
-		}
-		return more
 	}
 
 	private func voiceTap()

@@ -750,17 +750,25 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		}
 	}
 
-	private func advance(forward: Bool, finished: Bool = false)
+	private func adjacentQueue(forward: Bool) -> PlaybackQueue?
 	{
-		guard normalize(), !preparing else {
-			return
-		}
 		var next = queue
 		guard
 			next.move(
 				forward: forward, shuffle: shuffleEnabled,
 				repeating: repeatMode)
 		else {
+			return nil
+		}
+		return next
+	}
+
+	private func advance(forward: Bool, finished: Bool = false)
+	{
+		guard normalize(), !preparing else {
+			return
+		}
+		guard let next = adjacentQueue(forward: forward) else {
 			if finished {
 				is_playing = false
 				stopTimer()
@@ -810,6 +818,33 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 			pause()
 		}
 		seek(to: target)
+	}
+
+	/// Shuffle scans only the entry that was under the finger at touch-down.
+	/// Crossing a boundary consumes the hold, including an automatic handoff.
+	func scanTrack(by seconds: TimeInterval, from entry: String) -> Bool
+	{
+		if musicPrepared {
+			syncMusic()
+		}
+		guard !preparing, playbackEntry == entry, seconds.isFinite,
+			seconds != 0, duration > 0
+		else {
+			return false
+		}
+		let target = (player?.currentTime ?? current_time) + seconds
+		if seconds > 0 && target >= duration {
+			if let next = adjacentQueue(forward: true) {
+				_ = select(
+					next, play: is_playing, restart: true)
+			} else {
+				pause()
+				seek(to: duration)
+			}
+			return false
+		}
+		seek(to: max(0, target))
+		return target > 0
 	}
 
 	func setVolume(_ value: Float)
@@ -1149,21 +1184,33 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 
 	private func installAudioEvents()
 	{
-		try? AVAudioSession.sharedInstance().setCategory(.playback)
+		let session = AVAudioSession.sharedInstance()
+		try? session.setCategory(.playback)
 		interruptionObserver = NotificationCenter.default.addObserver(
 			forName: AVAudioSession.interruptionNotification,
-			object: nil, queue: .main
+			object: session, queue: .main
 		) { [weak self] notification in
 			guard
 				let value = notification.userInfo?[
 					AVAudioSessionInterruptionTypeKey]
 					as? UInt,
-				AVAudioSession.InterruptionType(rawValue: value)
-					== .began
+				let type = AVAudioSession.InterruptionType(
+					rawValue: value)
 			else {
 				return
 			}
-			MainActor.assumeIsolated { self?.pause() }
+			MainActor.assumeIsolated {
+				guard let self else {
+					return
+				}
+				// An interruption is not a user pause. MusicKit reports
+				// its own interruptions and any subsequent resumption.
+				if self.source == .appleMusic {
+					self.syncMusic()
+				} else if type == .began {
+					self.pause()
+				}
+			}
 		}
 		installLocalCommands()
 	}

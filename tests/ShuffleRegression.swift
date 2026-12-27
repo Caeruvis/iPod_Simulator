@@ -1,10 +1,29 @@
 import AVFoundation
 import Foundation
 
+// Keep the real synthesizer configuration and delegate, but drive the callbacks
+// deterministically without requiring installed voices or speaking during tests.
+private final class ShuffleSpeechProbe: AVSpeechSynthesizer {
+  private(set) var utterances: [AVSpeechUtterance] = []
+  private(set) var sharedSessions: [Bool] = []
+
+  override func speak(_ utterance: AVSpeechUtterance) {
+    utterances.append(utterance)
+    sharedSessions.append(usesApplicationAudioSession)
+  }
+
+  override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
+
+  func finish(_ utterance: AVSpeechUtterance) {
+    delegate?.speechSynthesizer?(self, didFinish: utterance)
+  }
+}
+
 @MainActor final class OutputProbe: ShuffleOutput {
   var messages = [String]()
   var sounds = [String]()
   var playing = false
+  func playVolumeStep() { sounds.append("sn00") }
   func announce(_ message: String?, cue: String?, player: MusicPlayerViewModel) {
     if let message { messages.append(message) }
     if let cue { sounds.append(cue) }
@@ -14,7 +33,201 @@ import Foundation
 }
 
 extension ReviewRegression {
+  @MainActor private static func testShuffleSpeechPlayback() async {
+    let service = TestMusicService()
+    service.authorization = .authorized
+    let output = TestOutputVolume()
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    // Install the same interruption observer as the app, with an empty temporary library.
+    let vm = MusicPlayerViewModel(load_library: true,
+      media: LocalMedia(bundle: root, documents: root.appending(path: "media")),
+      service: service, systemVolume: output, photos: TestPhotos())
+    await vm.waitForLibrary()
+    let tracks = LibrarySnapshot(songs: Array(songs().prefix(3)))
+    vm.install(tracks, source: .appleMusic)
+    vm.play_song(at: 0)
+    await vm.waitForPlayback()
+    let speech = ShuffleSpeechProbe()
+    let localDefault = speech.usesApplicationAudioSession
+    let speaker = SpeechHelper { speech }
+    let settings = AppPreferences(defaults: nil)
+    settings.haptics = false
+    settings.voiceOver = true
+    settings.sounds = false
+    let controls = ShuffleController(output: speaker)
+    controls.attach(vm, settings: settings)
+    func tap(_ key: ShuffleKey) { controls.down(key); controls.up(key) }
+    let session = AVAudioSession.sharedInstance()
+    func interrupt(_ target: AnyObject, _ type: AVAudioSession.InterruptionType) {
+      NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: target,
+        userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+    }
+    func finishRun() async {
+      let count = speech.utterances.count
+      speech.finish(speech.utterances[count - 1])
+      for _ in 0..<50 where vm.is_ducked && speech.utterances.count == count {
+        try? await Task.sleep(for: .milliseconds(5))
+      }
+    }
+
+    speaker.announce("清晨 Sky，ナノ", cue: nil, player: vm)
+    expect(vm.is_ducked && speech.sharedSessions == [false], "MusicKit speech uses its own session")
+    await finishRun()
+    await finishRun()
+    expect(vm.is_ducked && speech.sharedSessions == [false, false, false], "keep mixing across languages")
+    service.state.time = 1.25
+    await finishRun()
+    interrupt(NSObject(), .began)
+    interrupt(session, .began)
+    interrupt(session, .ended)
+    expect(!vm.is_ducked && vm.is_playing && service.state.playing && vm.current_time == 1.25,
+           "an interruption around speech completion must not issue a MusicKit pause")
+    expect(output.updates.isEmpty && vm.current_song_index == 0, "announcements never change output or queue")
+    service.state.playing = false
+    interrupt(session, .began)
+    expect(!vm.is_playing, "a real MusicKit interruption is reflected in the UI")
+    service.state.playing = true
+    interrupt(session, .ended)
+    expect(vm.is_playing, "MusicKit decides whether playback resumes")
+
+    speaker.announce("One", cue: nil, player: vm)
+    let replaced = speech.utterances.last!
+    speaker.announce("Two", cue: nil, player: vm)
+    speech.finish(replaced)
+    await Task.yield()
+    expect(vm.is_ducked, "a stale speech callback cannot release a replacement announcement")
+    service.state = MusicSnapshot(position: 1, time: 0.4, playing: true)
+    service.playbackChanged?()
+    await finishRun()
+    expect(vm.is_playing && vm.current_song_index == 1 && vm.current_time == 0.4,
+           "an automatic advance during speech keeps the new MusicKit entry")
+    tap(.voice)
+    for _ in 0..<80 where !vm.is_ducked { try? await Task.sleep(for: .milliseconds(10)) }
+    expect(vm.is_ducked && controls.lastAnnouncement == "Second，Bob", "voice key announces the new entry")
+    tap(.minus)
+    for _ in 0..<4 where vm.is_ducked { await finishRun() }
+    expect(!vm.is_ducked && service.state.playing && vm.is_playing && vm.current_song_index == 1
+           && output.updates.count == 1 && abs((output.level ?? 0) - 0.40) < 0.001,
+           "finishing speech respects the user's volume change and ongoing playback")
+    speaker.announce("Pause", cue: nil, player: vm)
+    tap(.center)
+    await finishRun()
+    interrupt(session, .ended)
+    expect(!vm.is_playing && !service.state.playing && vm.current_time == 0.4,
+           "a manual pause during speech cannot be undone by completion or interruption end")
+    tap(.center)
+    await vm.waitForPlayback()
+    speaker.announce("Power", cue: nil, player: vm)
+    let interrupted = speech.utterances.last!
+    controls.switchTo(.off)
+    speech.finish(interrupted)
+    await Task.yield()
+    expect(!vm.is_ducked && !vm.is_playing && !service.state.playing, "late speech completion respects OFF")
+    controls.detach()
+
+    vm.install(tracks, source: .local)
+    vm.play_song(at: 0)
+    let audio = vm.player
+    speaker.announce("Local", cue: nil, player: vm)
+    expect(speech.sharedSessions.last == localDefault, "return to the local audio policy after MusicKit")
+    vm.setVolume(0.36)
+    interrupt(NSObject(), .began)
+    await finishRun()
+    try? await Task.sleep(for: .milliseconds(230))
+    expect(vm.is_playing && vm.player === audio && audio?.isPlaying == true
+           && abs((audio?.volume ?? 0) - 0.36) < 0.01, "ongoing local playback restores the latest volume")
+    interrupt(session, .began)
+    expect(!vm.is_playing && audio?.isPlaying == false, "a real app session interruption still pauses local audio")
+    vm.songs = []
+  }
+
+  @MainActor private static func testShuffleScanning() async {
+    let settings = AppPreferences(defaults: nil)
+    settings.haptics = false
+    settings.sounds = false
+    let probe = OutputProbe()
+    let controls = ShuffleController(output: probe)
+    let service = TestMusicService()
+    let output = TestOutputVolume()
+    let vm = MusicPlayerViewModel(load_library: false, service: service, systemVolume: output)
+    let tracks = LibrarySnapshot(songs: Array(songs().prefix(3)))
+    let times: [Duration] = [.milliseconds(450), .milliseconds(1450), .milliseconds(4450), .seconds(20)]
+    expect(times.map { ShuffleKey.next.seekStep(after: $0) } == [2, 4, 10, 10], "accelerating forward scan with cap")
+    expect(times.map { ShuffleKey.previous.seekStep(after: $0) } == [-2, -4, -10, -10], "symmetric reverse scan")
+
+    vm.install(tracks, source: .local)
+    vm.play_song(at: 0)
+    controls.attach(vm, settings: settings)
+    vm.seek(to: vm.duration - 1.5)
+    controls.down(.next)
+    try? await Task.sleep(for: .milliseconds(1090))
+    controls.up(.next)
+    expect(vm.current_song_index == 1 && vm.is_playing && (vm.player?.currentTime ?? 99) < 1.25,
+           "cross once into the next track at normal speed, no trailing skip on release")
+    vm.pause()
+    vm.seek(to: vm.duration - 0.5)
+    controls.down(.next)
+    try? await Task.sleep(for: .milliseconds(860))
+    controls.up(.next)
+    expect(vm.current_song_index == 2 && vm.current_time == 0 && !vm.is_playing,
+           "paused scan crosses once at zero and stays paused")
+    vm.seek(to: 1)
+    controls.down(.previous)
+    try? await Task.sleep(for: .milliseconds(860))
+    controls.up(.previous)
+    expect(vm.current_song_index == 2 && vm.current_time == 0, "reverse hold stops at zero without a previous tap")
+    vm.repeatMode = .off
+    expect(!vm.scanTrack(by: 100, from: vm.playbackEntry!) && vm.current_time == vm.duration && !vm.is_playing,
+           "end of queue with repeat off")
+    vm.repeatMode = .one
+    expect(!vm.scanTrack(by: 100, from: vm.playbackEntry!) && vm.current_time == 0 && vm.current_song_index == 2,
+           "a repeated entry also consumes a hold")
+    controls.detach()
+
+    vm.repeatMode = .all
+    vm.install(tracks, source: .appleMusic)
+    vm.play_song(at: 0)
+    await vm.waitForPlayback()
+    controls.attach(vm, settings: settings)
+    controls.down(.next)
+    try? await Task.sleep(for: .milliseconds(960))
+    controls.up(.next)
+    await vm.waitForPlayback()
+    expect(vm.current_song_index == 1 && vm.current_time == 0 && vm.is_playing && service.state.playing,
+           "MusicKit prepares exactly one new entry on a held forward scan")
+    controls.down(.next)
+    service.state = MusicSnapshot(position: 2, time: 0.2, playing: true)
+    service.playbackChanged?()
+    try? await Task.sleep(for: .milliseconds(840))
+    controls.up(.next)
+    expect(vm.current_song_index == 2 && vm.current_time == 0.2 && vm.is_playing,
+           "an automatic MusicKit handoff after touch-down consumes the hold")
+    controls.down(.previous)
+    service.state = MusicSnapshot(position: 0, time: 0.3, playing: true)
+    try? await Task.sleep(for: .milliseconds(730))
+    controls.up(.previous)
+    expect(vm.current_song_index == 0 && vm.current_time == 0.3, "a reverse hold cannot seek a new entry")
+    settings.sounds = true
+    output.level = 0.15
+    controls.down(.minus)
+    try? await Task.sleep(for: .milliseconds(1170))
+    controls.up(.minus)
+    expect(vm.is_playing && output.level == 0 && output.updates.count == 3
+           && probe.sounds == ["sn00", "sn00", "sn00"], "exactly one cue per MusicKit step down to zero")
+    output.level = nil
+    controls.down(.plus)
+    try? await Task.sleep(for: .milliseconds(620))
+    controls.up(.plus)
+    expect(output.updates.count == 3 && probe.sounds.count == 3, "unavailable output generates no steps or cues")
+    controls.detach()
+    vm.songs = []
+  }
+
   @MainActor static func test_shuffle() async {
+    await testShuffleSpeechPlayback()
+    await testShuffleScanning()
     let vm = MusicPlayerViewModel(load_library: false)
     let settings = AppPreferences(defaults: nil)
     settings.haptics = false
@@ -103,14 +316,33 @@ extension ReviewRegression {
     vm.setVolume(0.3)
     tap(.plus)
     expect(abs(vm.current_volume - 0.35) < 0.001, "single step volume")
+    let beforeHold = probe.sounds.count
     await hold(.plus, 850)
     let louder = vm.current_volume
     expect(louder > 0.44, "hold increases repeatedly")
+    let steps = Int(((louder - 0.35) / 0.05).rounded())
+    expect(Array(probe.sounds.dropFirst(beforeHold)) == Array(repeating: "sn00", count: steps),
+           "one volume cue per increment while paused")
     try? await Task.sleep(for: .milliseconds(250))
-    expect(vm.current_volume == louder, "no volume step on release")
+    expect(vm.current_volume == louder && probe.sounds.count == beforeHold + steps, "no extra step or cue on release")
     vm.setVolume(0.04)
     await hold(.minus, 620)
-    expect(vm.current_volume == 0, "volume floor stops")
+    tap(.minus)
+    expect(vm.current_volume == 0 && probe.sounds.count == beforeHold + steps + 1, "only the final step to zero sounds")
+    vm.setLimit(0.4)
+    vm.setVolume(0.30)
+    tap(.center)
+    let beforePlaying = probe.sounds.count
+    await hold(.plus, 910)
+    expect(vm.is_playing && vm.current_volume == 0.4 && probe.sounds.count == beforePlaying + 2,
+           "each increment through the configured ceiling sounds during playback")
+    settings.sounds = false
+    await hold(.minus, 720)
+    expect(vm.current_volume < 0.36 && probe.sounds.count == beforePlaying + 2, "muting cues preserves held volume")
+    settings.sounds = true
+    tap(.center)
+    vm.setLimit(1)
+    vm.setVolume(0)
     shuffle.down(.plus)
     shuffle.cancelPress(.plus)
     shuffle.up(.plus)

@@ -12,27 +12,6 @@ struct iPodShuffle: View {
 		ZStack {
 			mode_controls
 			device_shell
-			if controller.displayingVolume {
-				Group {
-					if vm.source == .appleMusic {
-						SystemMusicVolume()
-							.frame(
-								width: 128,
-								height: 28)
-					} else {
-						ProgressView(
-							value: vm.current_volume
-						)
-						.frame(width: 88)
-						.accessibilityValue(
-							"\(Int((vm.current_volume * 100).rounded()))%"
-						)
-						.accessibilityIdentifier(
-							"shuffle.volume")
-					}
-				}
-				.offset(y: 40)
-			}
 		}
 		.overlay(alignment: .bottom) {
 			// Transient feedback never moves the shell or the physical switches.
@@ -154,6 +133,24 @@ struct iPodShuffle: View {
 			.fill(settings.finish.caseSurface)
 			.frame(width: 327, height: 300)
 			.shadow(radius: 5)
+			.background { volumeControl }
+	}
+
+	// Physical devices need an attached MPVolumeView for the keys. Keep
+	// it behind the opaque case and out of the touch and accessibility paths.
+	@ViewBuilder private var volumeControl: some View {
+		#if !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
+			if vm.source == .appleMusic, phase == .active,
+				controller.mode != .off,
+				let output = vm.systemVolume
+					as? DeviceOutputVolume {
+				SystemVolumeSlider(output: output)
+					.frame(width: 128, height: 28)
+					.clipped()
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
+			}
+		#endif
 	}
 
 	private var wheel_surface: some View {

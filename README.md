@@ -43,8 +43,9 @@
 
 - 切到随机或重复时，只播放对应的原始提示音。关闭提示音后换档保持安静，开启语音播报也不会读出模式名。切到 OFF 会停止当前提示并淡出音乐。
 - 单击语音键读出曲名和艺人，遇到混排文字会分段切换[系统语音](https://developer.apple.com/documentation/avfaudio/avspeechsynthesisvoice)。纯汉字人名和很短的外语片段有时会识别错误，实际发音取决于已安装语音。双击读电量。按住 **0.5 秒** 听到提示音并进入列表选择。先显示并播报当前列表，再按语音键或下一首轮换，上一首反向选择，中央键确认。**7 秒** 无操作则退出并保留原队列。可分别关闭播报和提示音。
-- 左右键按住 **0.45 秒** 后在本曲内连续快退、快进。短按上一首时，已播放超过 **10 秒** 会回到本曲开头。加减键支持单步和按住连续调节，松开不会补一次短按。
-- 低电量提醒跟随当前档位。提示音使用独立播放器，播报期间会降低本地音乐音量，结束或中断后恢复。
+- 左右键按住 **0.45 秒** 开始快退或快进，每次移动的时长从 **2 秒** 逐渐增加到 **10 秒**。快进越过曲尾后，下一首从 **00:00** 开始，保留原来的播放或暂停状态。快退到本曲开头、快进换曲或按住期间自动换曲，都会结束这次连续操作。松开再按从初速开始。短按上一首时，已播放超过 **10 秒** 会回到本曲开头。
+- 加减键每格 **5%**，Shuffle 机身不显示音量条。按住时每调一格播放一次原有提示音，播放和暂停时都生效。到达上限或下限后不再响，松开不补一格。关闭提示音仍可调节音量。
+- 低电量提醒跟随当前档位。音量提示音与旁白可以同时播放。旁白期间本地歌曲会降低音量，结束后恢复到用户最新设置的音量。使用 Apple Music 时，旁白交给[系统单独混音](https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer/usesapplicationaudiosession)，播放与暂停跟随 [MusicKit 的状态](https://developer.apple.com/documentation/musickit/musicplayer/playbackstatus)。朗读结束时保留手动暂停、切歌和 OFF 操作。
 
 ### iPod Nano（第六代）
 
@@ -73,7 +74,7 @@
 1. 为运行目标选择正确的团队和签名。按 [Apple 的配置说明](https://developer.apple.com/help/account/services/musickit) 在实际 App ID 的 App Services 中启用 **MusicKit**。本地临时签名仅用于离线验证。
 2. 在 **Classic → 设置 → 曲库与媒体** 中选择“授权并读取 Apple Music”。拒绝时保留本地访问，已授权但为空和读取失败会分别显示。可随时切回本地曲库。
 3. Classic 转轮、Shuffle 加减键和 Nano 顶部音量键控制 **Apple Music 所用的系统输出**，会影响同一输出上的其他声音。本地曲库仍用独立音量和音量上限。Mac Catalyst 通过 Core Audio 读取并调节默认输出的主音量或左右声道。没有可写音量的输出不会显示虚假的变化。
-4. iPhone 和 iPad 的 [outputVolume](https://developer.apple.com/documentation/avfaudio/avaudiosession/outputvolume) 为只读。实体设备在用户调节时显示 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview)，尝试由其中可用的滑块处理按键。系统未提供可用滑块或输出设备固定音量时，请使用系统或外接设备的音量控制。普通模拟器不模拟可写的系统输出。
+4. iPhone 和 iPad 的 [outputVolume](https://developer.apple.com/documentation/avfaudio/avaudiosession/outputvolume) 为只读。实体设备通过 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview) 中可用的滑块响应音量操作。Classic 和 Nano 显示音量条，Shuffle 将控件放在机身后方。系统未提供可用滑块或输出设备固定音量时，请使用系统或外接设备的音量控制。普通模拟器不模拟可写的系统输出。
 5. 播放器监听队列与播放状态变更，按 [currentEntry](https://developer.apple.com/documentation/musickit/musicplayer/queue/currententry) 更新曲目、封面、队列位置及计时，另有定时同步。交接时若新曲暂时无法确认，保留原来的计时，等新曲信息可用后再一起更新。
 
 **专辑合并** 使用 [MusicLibrarySectionedRequest](https://developer.apple.com/documentation/musickit/musiclibrarysectionedrequest) 按曲库专辑标识分组。Cover Flow 和「音乐 → 专辑」共用分组。封面网址不同、缺图、客串艺人和多碟曲目都可以归入同一张专辑。翻面时按碟号和曲号排序，原曲库及播放列表顺序不变。曲库未提供专辑标识时按专辑名和专辑艺人匹配，缺少专辑艺人时采用演唱者。同名、同艺人的多个版本需要专辑标识才能准确区分。本地文件按专辑和专辑艺人归组。若同名专辑只有一位演唱者，个别曲目缺少封面也可合并。
@@ -84,7 +85,8 @@
 - `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ClassicSlide.swift` 计算左右栏、整页和专辑翻面的进度，由 [TimelineView](https://developer.apple.com/documentation/swiftui/timelineview) 刷新。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
 - Nano 的手势通过 [DragGesture.Value](https://developer.apple.com/documentation/swiftui/draggesture/value) 中的位移和预计落点决定翻页。计时、长按快进和控件淡出根据[任务取消规则](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/)停止更新。
 - `testNanoHomeLayoutsAndMotion` 检查两种主屏、滑动和短拖回弹，`testNanoRotationAndIconEditing` 检查双指旋转与整理图标。加上 `--media` 后，`testNanoAutomaticAdvance` 验证模拟队列自动换曲，`testNanoIndexAndStatusBar` 检查索引和长名称，`testNanoPlaybackPanels` 检查进度、歌词、评分与返回。
-- `testNanoTopControls` 检查顶部按键的触摸范围、音量变化和跨级返回，`testNanoFinishes` 检查深色模式下的机身配色。`tests/ShuffleRegression.swift` 分别检查提示音和语音请求，并用实际提示音播放器复测换档时的音量和播放状态。
+- `testNanoTopControls` 检查顶部按键的触摸范围、音量变化和跨级返回，`testNanoFinishes` 检查深色模式下的机身配色。
+- `tests/ShuffleRegression.swift` 检查多语旁白、音频中断、手动暂停、自动换曲、逐格提示音及长按边界。`testShuffleHoldAndRelease` 和 `testAutoAdvanceAndOutput` 检查本地和模拟 Apple Music 调音时没有音量条。`testShuffleScanBoundary` 长按跨曲后切到 Classic 检查歌名和时间。真实 Apple Music 账号和系统输出音量需在授权的实体设备上验证。
 - 自动测试要求 Xcode、Python 3、FFmpeg 和 ffprobe。模拟器回归、界面测试使用已启动的模拟器。下列命令在仓库根目录执行，将 `SIMULATOR_UDID` 设为实际设备标识。
 
 ```sh

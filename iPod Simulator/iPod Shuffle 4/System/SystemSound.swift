@@ -6,13 +6,23 @@ final class SoundPlayer: NSObject, AVAudioPlayerDelegate {
 	private(set) var player: AVAudioPlayer?
 	private var completion: (() -> Void)?
 
-	func play(_ name: String, completion: @escaping () -> Void)
+	static func makePlayer(_ name: String) -> AVAudioPlayer?
 	{
-		stop()
 		guard
 			let url = Bundle.main.url(
 				forResource: name, withExtension: "wav"),
 			let sound = try? AVAudioPlayer(contentsOf: url)
+		else {
+			return nil
+		}
+		sound.volume = 0.55
+		return sound
+	}
+
+	func play(_ name: String, completion: @escaping () -> Void)
+	{
+		stop()
+		guard let sound = Self.makePlayer(name)
 		else {
 			completion()
 			return
@@ -20,7 +30,6 @@ final class SoundPlayer: NSObject, AVAudioPlayerDelegate {
 		player = sound
 		self.completion = completion
 		sound.delegate = self
-		sound.volume = 0.55
 		if !sound.play() {
 			finish(ObjectIdentifier(sound))
 		}

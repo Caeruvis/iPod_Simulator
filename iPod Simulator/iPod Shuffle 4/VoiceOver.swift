@@ -4,6 +4,7 @@ import AVFoundation
 protocol ShuffleOutput: AnyObject {
 	func announce(
 		_ message: String?, cue: String?, player: MusicPlayerViewModel)
+	func playVolumeStep()
 	func stop()
 }
 
@@ -11,22 +12,35 @@ protocol ShuffleOutput: AnyObject {
 /// cannot release the next announcement's volume or start a stale segment.
 @MainActor
 final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
+	private let makeSynthesizer: () -> AVSpeechSynthesizer
 	private lazy var synthesizer: AVSpeechSynthesizer = {
-		let speech = AVSpeechSynthesizer()
+		let speech = makeSynthesizer()
 		speech.delegate = self
 		return speech
 	}()
+	private lazy var localUsesAppSession =
+		synthesizer.usesApplicationAudioSession
 	private let sounds = SoundPlayer()
+	private var volumeTick: AVAudioPlayer?
 	private var active: AVSpeechUtterance?
 	private var remaining: ArraySlice<SpeechRun> = []
 	private weak var music: MusicPlayerViewModel?
 	private var timeout: Task<Void, Never>?
 
+	init(
+		makeSynthesizer: @escaping () -> AVSpeechSynthesizer = {
+			AVSpeechSynthesizer()
+		}
+	)
+	{
+		self.makeSynthesizer = makeSynthesizer
+	}
+
 	func announce(
 		_ message: String?, cue: String?, player: MusicPlayerViewModel
 	)
 	{
-		stop()
+		endAnnouncement()
 		guard message != nil || cue != nil else {
 			return
 		}
@@ -35,7 +49,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 		timeout = Task { [weak self] in
 			try? await Task.sleep(for: .seconds(30))
 			if !Task.isCancelled {
-				self?.stop()
+				self?.endAnnouncement()
 			}
 		}
 		if let cue {
@@ -47,9 +61,15 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 
 	private func speak(_ message: String?)
 	{
-		guard let message, !message.isEmpty else {
-			stop()
+		guard let music, let message, !message.isEmpty else {
+			endAnnouncement()
 			return
+		}
+		// MusicKit owns playback. Let the system mix and duck speech in a
+		// separate session, keeping the platform default for local tracks.
+		let shared = localUsesAppSession && music.source == .local
+		if synthesizer.usesApplicationAudioSession != shared {
+			synthesizer.usesApplicationAudioSession = shared
 		}
 		remaining = SpeechRun.split(message)[...]
 		speakNext()
@@ -58,7 +78,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	private func speakNext()
 	{
 		guard let run = remaining.popFirst() else {
-			stop()
+			endAnnouncement()
 			return
 		}
 		let utterance = AVSpeechUtterance(string: run.text)
@@ -73,7 +93,24 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 		synthesizer.speak(utterance)
 	}
 
+	// A held key repeats every 150 ms. Replay the same short cue without
+	// interrupting a title announcement or ducking the music on each step.
+	func playVolumeStep()
+	{
+		if volumeTick == nil {
+			volumeTick = SoundPlayer.makePlayer("sn00")
+		}
+		volumeTick?.currentTime = 0
+		volumeTick?.play()
+	}
+
 	func stop()
+	{
+		volumeTick?.stop()
+		endAnnouncement()
+	}
+
+	private func endAnnouncement()
 	{
 		remaining = []
 		timeout?.cancel()
@@ -95,7 +132,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 		let id = ObjectIdentifier(utterance)
 		Task { @MainActor [weak self] in
 			if self?.active.map(ObjectIdentifier.init) == id {
-				self?.stop()
+				self?.endAnnouncement()
 			}
 		}
 	}

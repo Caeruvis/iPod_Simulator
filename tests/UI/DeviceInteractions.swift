@@ -278,6 +278,13 @@ final class DeviceInteractions: XCTestCase {
         XCTAssertTrue(element("classic.row.4").isSelected)
     }
 
+    private func checkShuffleHasNoVolumeBar(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(element("shuffle.volume").exists, file: file, line: line)
+        XCTAssertFalse(element("music.output").exists, file: file, line: line)
+        XCTAssertFalse(app.sliders.firstMatch.exists, file: file, line: line)
+        XCTAssertFalse(app.progressIndicators.firstMatch.exists, file: file, line: line)
+    }
+
     func testShuffleHoldAndRelease() {
         launch("iPod Shuffle 4")
         require("shuffle.center")
@@ -294,9 +301,12 @@ final class DeviceInteractions: XCTestCase {
         tap("shuffle.previous")
         tap("shuffle.center")
         XCTAssertFalse(element("shuffle.selection").exists)
+        capture("shuffle-before")
         element("shuffle.minus").press(forDuration: 0.82)
-        require("shuffle.volume")
-        capture("shuffle-volume")
+        capture("shuffle-after")
+        checkShuffleHasNoVolumeBar()
+        tap("shuffle.plus")
+        checkShuffleHasNoVolumeBar()
         element("shuffle.center").press(forDuration: 2.23)
         require("shuffle.center", "已锁定")
         tap("shuffle.next")
@@ -310,6 +320,32 @@ final class DeviceInteractions: XCTestCase {
         tap("shuffle.next")
         device("classic")
         require("classic.track", "Second")
+    }
+
+    func testShuffleScanBoundary() {
+        launch("iPod Shuffle 4")
+        require("shuffle.center")
+        app.segmentedControls.firstMatch.buttons.element(boundBy: 1).tap()
+        tap("shuffle.center")
+        tap("shuffle.center")
+        // The fixtures are 100 seconds long. An accelerating scan crosses
+        // the boundary well before release. A fixed 2 s step cannot get there.
+        element("shuffle.next").press(forDuration: 5.25)
+        device("classic")
+        rotate(4); press()
+        require("classic.track", "Second")
+        require("classic.elapsed", "00:00")
+        require("classic.playbackStatus", "已暂停")
+        capture("shuffle-scan-boundary", from: element("classic.display"))
+        device("shuffle")
+        element("shuffle.previous").press(forDuration: 0.85)
+        device("classic")
+        require("classic.track", "Second")
+        require("classic.elapsed", "00:00")
+        device("shuffle")
+        tap("shuffle.next")
+        device("classic")
+        require("classic.track", "Third")
     }
 
     func testNanoTracksPhotosAndReturn() {
@@ -1030,8 +1066,10 @@ final class DeviceInteractions: XCTestCase {
         XCTAssertFalse(app.staticTexts["请使用系统音量键"].exists)
         capture("shuffle-apple")
         tap("shuffle.minus")
-        require("music.output")
-        XCTAssertEqual(element("music.output").value as? String, "45%")
+        capture("shuffle-apple-after")
+        checkShuffleHasNoVolumeBar()
+        // Nano reads the same output. The hidden Shuffle step from 50 to 45%
+        // must have taken effect before Nano adds five points again.
         device("nano")
         tap("nano.plus")
         require("music.output")

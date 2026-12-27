@@ -148,11 +148,15 @@ extension OutputVolume {
 			if let pending, pending.expires > .now {
 				return pending.target
 			}
-			return visibleSlider?.value
-				?? AVAudioSession.sharedInstance().outputVolume
+			// A mounted control with no usable slider represents a fixed
+			// route. Avoid reporting a step or a cue on that output.
+			if control?.window != nil {
+				return visibleSlider?.value
+			}
+			return AVAudioSession.sharedInstance().outputVolume
 		}
 
-		/// The first press also brings the standard volume control on screen.
+		/// Classic and nano may mount the volume control after the first press.
 		/// Never replay an old request after a page or source change.
 		@discardableResult func attach(_ view: MPVolumeView) -> Bool
 		{
@@ -191,8 +195,7 @@ extension OutputVolume {
 			return true
 		}
 
-		// Some routes replace the slider with their name. Keep the actual
-		// MPVolumeView in the UI so system control stays available.
+		// Only send user-initiated steps to a usable system slider.
 		private func apply(_ value: Float, to slider: UISlider)
 		{
 			slider.setValue(value, animated: false)
@@ -203,26 +206,39 @@ extension OutputVolume {
 #endif
 
 extension MusicPlayerViewModel {
+	/// Notify once for each accepted change, including the last step to a limit.
+	/// The return value says whether a held key can continue in this direction.
 	@discardableResult
-	func adjustVolume(by delta: Float) -> Bool
+	func adjustVolume(by delta: Float, onChange: () -> Void = {}) -> Bool
 	{
 		guard delta.isFinite, delta != 0 else {
 			return false
 		}
-		if source == .appleMusic {
-			guard let level = systemVolume.level, level.isFinite
-			else {
-				return false
-			}
-			let value = (level + delta).clamped(to: 0 ... 1)
-			guard value != level, systemVolume.setLevel(value)
-			else {
-				return false
-			}
-			return delta > 0 ? value < 1 : value > 0
+		let system = source == .appleMusic
+		guard let level = system ? systemVolume.level : current_volume,
+			level.isFinite
+		else {
+			return false
 		}
-		setVolume(current_volume + delta)
-		return delta > 0
-			? current_volume < volumeLimit : current_volume > 0
+		let limit: Float = system ? 1 : volumeLimit
+		var value = (level + delta).clamped(to: 0 ... limit)
+		// Repeated 5% steps can leave a rounding residue at either end.
+		if delta < 0 && value < 0.000001 {
+			value = 0
+		} else if delta > 0 && limit - value < 0.000001 {
+			value = limit
+		}
+		guard value != level else {
+			return false
+		}
+		if system {
+			guard systemVolume.setLevel(value) else {
+				return false
+			}
+		} else {
+			setVolume(value)
+		}
+		onChange()
+		return delta > 0 ? value < limit : value > 0
 	}
 }

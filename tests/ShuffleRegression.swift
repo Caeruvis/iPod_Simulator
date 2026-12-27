@@ -119,6 +119,29 @@ extension ReviewRegression {
            "a manual pause during speech cannot be undone by completion or interruption end")
     tap(.center)
     await vm.waitForPlayback()
+    // A button lock must not suspend MusicKit or freeze its now-playing entry.
+    settings.sounds = true
+    let beforeLock = speech.utterances.count
+    func toggleLock() async {
+      controls.down(.center)
+      try? await Task.sleep(for: .milliseconds(2120))
+      controls.up(.center)
+      for _ in 0..<35 where vm.is_ducked { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+    await toggleLock()
+    tap(.center); tap(.next); tap(.voice); tap(.voice); tap(.minus)
+    expect(controls.locked && vm.is_playing && service.state.playing && vm.current_song_index == 1
+           && vm.current_time == 0.4 && output.updates.count == 1, "MusicKit keeps playing past locked inputs")
+    controls.switchTo(.shuffle)
+    expect(controls.locked && service.shuffle && service.state.playing, "locked mode switch reaches MusicKit")
+    service.state = MusicSnapshot(position: 2, time: 0.3, playing: true)
+    service.playbackChanged?()
+    expect(vm.current_song_index == 2 && vm.current_time == 0.3 && vm.is_playing,
+           "MusicKit advances normally under a button lock")
+    await toggleLock()
+    expect(!controls.locked && !vm.is_ducked && vm.is_playing && service.state.playing
+           && vm.current_song_index == 2 && vm.current_time == 0.3 && speech.utterances.count == beforeLock,
+           "unlock keeps the new entry without asking the synthesizer to speak")
     speaker.announce("Power", cue: nil, player: vm)
     let interrupted = speech.utterances.last!
     controls.switchTo(.off)
@@ -232,7 +255,9 @@ extension ReviewRegression {
     let settings = AppPreferences(defaults: nil)
     settings.haptics = false
     let probe = OutputProbe()
-    let shuffle = ShuffleController(output: probe, selectionTimeout: .milliseconds(750))
+    // Allow a center hold to lock while the playlist is still pending.
+    let listTimeout = ShuffleKey.center.holdTime + .milliseconds(450)
+    let shuffle = ShuffleController(output: probe, selectionTimeout: listTimeout)
     func tap(_ key: ShuffleKey) { shuffle.down(key); shuffle.up(key) }
     func hold(_ key: ShuffleKey, _ millis: Int) async {
       shuffle.down(key)
@@ -278,7 +303,7 @@ extension ReviewRegression {
     expect(shuffle.candidate?.id == "all" && probe.sounds.last == "sn01", "voice hold announces current list")
     tap(.next)
     expect(shuffle.candidate?.id == "all" && vm.current_song_index == 0, "single list cycles in place")
-    try? await Task.sleep(for: .milliseconds(860))
+    try? await Task.sleep(for: listTimeout + .milliseconds(110))
     expect(shuffle.candidate == nil && vm.player === first && vm.current_time > 1 && vm.is_playing,
            "timeout leaves live stream alone")
     tap(.center)
@@ -290,7 +315,7 @@ extension ReviewRegression {
     expect(shuffle.candidate?.name == "B then C" && vm.queue.group.id == "all", "voice cycles candidates only")
     tap(.next)
     expect(shuffle.candidate?.name == "C" && vm.player === first, "next cycles without transport")
-    try? await Task.sleep(for: .milliseconds(860))
+    try? await Task.sleep(for: listTimeout + .milliseconds(110))
     expect(shuffle.candidate == nil && !vm.is_playing && vm.current_time == pausedAt && vm.player === first,
            "paused timeout preserves track and position")
     await hold(.voice, 580)
@@ -348,16 +373,40 @@ extension ReviewRegression {
     shuffle.up(.plus)
     try? await Task.sleep(for: .milliseconds(510))
     expect(vm.current_volume == 0 && shuffle.pressed == nil, "drag out cancels without a tap")
+    let spoken = probe.messages
+    let lastAnnouncement = shuffle.lastAnnouncement
+    let beforeLock = probe.sounds
     await hold(.center, 2120)
-    expect(shuffle.locked && !vm.is_playing && probe.messages.last == "已锁定", "hold locks without starting")
+    expect(shuffle.locked && !vm.is_playing, "hold locks without starting")
+    expect(probe.sounds == beforeLock + ["sn07"] && probe.messages == spoken
+           && shuffle.lastAnnouncement == lastAnnouncement, "lock plays only its cue, even with voice enabled")
     tap(.plus); tap(.next); tap(.center)
     expect(vm.current_volume == 0 && vm.current_song_index == 1 && !vm.is_playing, "lock suppresses buttons")
+    expect(probe.sounds == beforeLock + ["sn07"] && probe.messages == spoken, "locked taps stay silent")
     shuffle.detach()
     expect(!shuffle.battery.is_active && !probe.playing, "detach stops announcements")
     shuffle.attach(vm, settings: settings)
     expect(shuffle.locked, "lock survives device switch")
+    // Reattaching can issue its own low-battery cue. Measure the unlock separately.
+    let beforeUnlock = probe.sounds
     await hold(.center, 2120)
     expect(!shuffle.locked && !vm.is_playing, "unlock without play")
+    let afterUnlock = beforeUnlock + ["sn06"]
+    expect(probe.sounds == afterUnlock && probe.messages == spoken && shuffle.lastAnnouncement == lastAnnouncement,
+           "unlock plays only its cue")
+    settings.sounds = false
+    let originalQueue = vm.queue
+    await hold(.voice, 580)
+    tap(.next)
+    expect(shuffle.candidate?.id != nil && shuffle.candidate?.id != originalQueue.group.id, "pending playlist")
+    let listMessages = probe.messages
+    await hold(.center, 2120)
+    expect(shuffle.locked && !probe.playing && shuffle.candidate == nil
+           && vm.queue == originalQueue && !vm.is_playing, "silent lock cancels pending list without selecting it")
+    await hold(.center, 2120)
+    expect(!shuffle.locked && !probe.playing && probe.messages == listMessages && probe.sounds == afterUnlock,
+           "muted lock and unlock have no speech fallback")
+    settings.sounds = true
     tap(.voice)
     try? await Task.sleep(for: .milliseconds(430))
     expect(probe.messages.last == "Second，Bob", "single tap reads title and artist")
@@ -410,17 +459,36 @@ extension ReviewRegression {
     try? await Task.sleep(for: .milliseconds(300))
     expect(vm.is_playing && vm.current_song_index == 2, "leaving during a fade cannot affect another device")
 
-    // Exercise both bundled cues through the production audio route as well as the probe.
-    let real = ShuffleController()
+    // Exercise the bundled cues while monitoring every request to the synthesizer.
+    let speech = ShuffleSpeechProbe()
+    let real = ShuffleController(output: SpeechHelper { speech })
     let audio = vm.player
     settings.sounds = true
     settings.voiceOver = true
     vm.playback_mode = .repeat_all
     real.attach(vm, settings: settings)
+    let playhead = vm.current_time
+    real.down(.center)
+    try? await Task.sleep(for: .milliseconds(2170))
+    real.up(.center)
+    for _ in 0..<35 where vm.is_ducked { try? await Task.sleep(for: .milliseconds(50)) }
+    expect(real.locked && vm.player === audio && audio?.isPlaying == true && vm.is_playing
+           && vm.current_time > playhead && !vm.is_ducked, "lock lets the same song continue playing")
+    let lockedVolume = vm.current_volume
+    for key in [ShuffleKey.previous, .next, .plus, .minus, .voice] {
+      real.down(key)
+      expect(real.pressed == nil, "lock rejects \(key) before scheduling its tap or hold")
+      real.up(key)
+    }
+    real.down(.center); real.up(.center)
+    expect(vm.is_playing && vm.player === audio && vm.current_volume == lockedVolume
+           && real.candidate == nil && speech.utterances.isEmpty, "no transport or voice action while locked")
     for mode in [ShuffleSwitch.shuffle, .repeatAll] {
       if mode == .repeatAll { vm.pause() }
       let time = vm.current_time
       real.switchTo(mode)
+      expect(real.locked && real.mode == mode && vm.shuffleEnabled == (mode == .shuffle),
+             "the top mode switch remains available while locked")
       expect(vm.is_ducked && real.lastAnnouncement == nil, "mode starts a cue without a spoken message")
       for _ in 0..<30 where vm.is_ducked { try? await Task.sleep(for: .milliseconds(50)) }
       try? await Task.sleep(for: .milliseconds(200))
@@ -430,6 +498,12 @@ extension ReviewRegression {
              ? vm.is_playing && vm.current_time > time : !vm.is_playing && vm.current_time == time),
              "changing mode preserves playback or pause")
     }
+    vm.play_pause()
+    expect(vm.is_playing && real.locked, "playback remains independent of the button lock")
+    real.switchTo(.off)
+    try? await Task.sleep(for: .milliseconds(340))
+    expect(real.mode == .off && !vm.is_playing && !real.battery.is_active && speech.utterances.isEmpty,
+           "OFF stops playback even while locked and lock cues never reach the synthesizer")
     real.detach()
     let battery = BatteryNotice()
     var warnings = 0

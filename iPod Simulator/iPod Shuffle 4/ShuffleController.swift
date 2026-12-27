@@ -208,14 +208,11 @@ final class ShuffleController: ObservableObject {
 			settings?.impact(.medium)
 		}
 
-		if candidate != nil && key != .plus && key != .minus {
+		if candidate != nil
+			&& (key == .voice || key == .next || key == .previous) {
 			// A held selector key is never reinterpreted as a seek after timeout.
-			if first && key == .center {
-				confirm()
-			} else if first && (key == .voice || key == .next) {
-				cycle(1)
-			} else if first && key == .previous {
-				cycle(-1)
+			if first {
+				cycle(key == .previous ? -1 : 1)
 			}
 			return false
 		}
@@ -235,11 +232,10 @@ final class ShuffleController: ObservableObject {
 			scheduleTimeout()
 			return false
 		case .center:
+			// Only a short press confirms a list. Locking leaves playback alone.
 			clearTransient()
 			locked.toggle()
-			announce(
-				locked ? "已锁定" : "已解锁",
-				cue: locked ? "sn07" : "sn06")
+			announce(nil, cue: locked ? "sn07" : "sn06")
 			return false
 		case .next, .previous:
 			guard let seekEntry, let started else {

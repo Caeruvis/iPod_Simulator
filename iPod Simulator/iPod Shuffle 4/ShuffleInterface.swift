@@ -89,11 +89,7 @@ struct iPodShuffle: View {
 					.previous, "backward.end.alt.fill",
 					size: 60
 				).offset(x: -105)
-				key(
-					.center,
-					controller.locked
-						? "lock.fill"
-						: "playpause.fill", size: 140)
+				key(.center, "playpause.fill", size: 140)
 				key(.next, "forward.end.alt.fill", size: 60)
 					.offset(x: 105)
 				key(.minus, "minus", size: 60).offset(y: 105)
@@ -256,10 +252,7 @@ private struct ShuffleButton: View {
 			}
 			.onDisappear { controller.cancelPress(key) }
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel(
-				key == .center && controller.locked
-					? "已锁定" : key.rawValue
-			)
+			.accessibilityLabel(key.rawValue)
 			.accessibilityIdentifier(
 				"shuffle.\(String(describing: key))"
 			)

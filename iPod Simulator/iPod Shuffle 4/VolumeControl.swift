@@ -61,12 +61,14 @@ struct SystemMusicVolume: View {
 }
 
 #if !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
-	private struct SystemVolumeSlider: UIViewRepresentable {
+	struct SystemVolumeSlider: UIViewRepresentable {
 		let output: DeviceOutputVolume
+		var style: ((MPVolumeView) -> Void)? = nil
 
 		func makeUIView(context: Context) -> MPVolumeView
 		{
 			let view = MPVolumeView()
+			style?(view)
 			context.coordinator.ready = Task {
 				@MainActor [weak view, weak output] in
 				for _ in 0 ..< 12 {

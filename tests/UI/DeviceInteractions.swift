@@ -51,6 +51,15 @@ final class DeviceInteractions: XCTestCase {
 
     private var wheel: XCUIElement { element("classic.wheel") }
 
+    private func checkClassicDisplay(file: StaticString = #filePath, line: UInt = #line) {
+        // Neither the reflection nor the scrolling title should extend the
+        // accessibility frame past the LCD.
+        let display = element("classic.display").frame
+        let scale = wheel.frame.width / 230
+        XCTAssertEqual(display.width, 288 * scale, accuracy: 2, file: file, line: line)
+        XCTAssertEqual(display.height, 216 * scale, accuracy: 2, file: file, line: line)
+    }
+
     private func press(_ x: Double = 0.5, _ y: Double = 0.5) {
         wheel.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
     }
@@ -99,11 +108,24 @@ final class DeviceInteractions: XCTestCase {
         require("classic.track", "Second")
         pause(1.3)
         capture("classic-second")
+        require("classic.title", "正在播放")
+        require("classic.playbackStatus", "正在播放")
+        require("classic.artist", "Robin")
+        require("classic.album", "Aster")
         require("classic.position", "7 / 8")
+        checkClassicDisplay()
+        let track = element("classic.track").frame
+        let progress = element("classic.progress").frame
+        let scale = wheel.frame.width / 230
+        XCTAssertEqual(progress.width, 150 * scale, accuracy: 1)
+        XCTAssertEqual(progress.height, 10 * scale, accuracy: 1)
+        XCTAssertEqual(element("classic.elapsed").label.prefix(3), "00:")
+        XCTAssertEqual(element("classic.remaining").label.prefix(4), "-01:")
         capture("lcd-song", from: element("classic.display"))
         press()
         require("classic.layer", "进度")
         press(0.5, 0.89)
+        require("classic.playbackStatus", "已暂停")
         rotate(1)
         let elapsed = element("classic.elapsed").label
         XCTAssertGreaterThanOrEqual(Int(elapsed.split(separator: ":").last ?? "") ?? -1, 5)
@@ -133,6 +155,12 @@ final class DeviceInteractions: XCTestCase {
         let volume = element("classic.volume").label
         rotate(1)
         XCTAssertNotEqual(element("classic.volume").label, volume)
+        let bar = element("classic.volume").frame
+        XCTAssertEqual(bar.width, progress.width, accuracy: 1)
+        XCTAssertEqual(bar.height, progress.height, accuracy: 1)
+        XCTAssertEqual(bar.midX, progress.midX, accuracy: 1)
+        XCTAssertEqual(bar.midY, progress.midY, accuracy: 1)
+        XCTAssertEqual(element("classic.track").frame, track)
         capture("classic-volume")
         capture("lcd-volume", from: element("classic.display"))
         require("classic.layer", "歌曲信息")
@@ -142,6 +170,7 @@ final class DeviceInteractions: XCTestCase {
         require("classic.track", "Third")
         require("classic.layer", "歌曲信息")
         capture("classic-third")
+        capture("lcd-missing", from: element("classic.display"))
         press()
         require("classic.layer", "进度")
         require("classic.track", "Third")
@@ -590,6 +619,7 @@ final class DeviceInteractions: XCTestCase {
         pause(0.5)
         capture("lcd-long-title", from: element("classic.display"))
         pause(3.5)
+        checkClassicDisplay()
         capture("lcd-title-moving", from: element("classic.display"))
         press(); press(); press()
         require("classic.layer", "评分")
@@ -665,9 +695,15 @@ final class DeviceInteractions: XCTestCase {
         require("classic.position", "2 / 3")
         require("classic.layer", "歌曲信息")
         capture("auto-after", from: element("classic.display"))
+        let progress = element("classic.progress").frame
         rotate(1)
         require("music.output")
         XCTAssertEqual(element("music.output").value as? String, "50%")
+        let bar = element("music.output").frame
+        XCTAssertEqual(bar.width, progress.width, accuracy: 1)
+        XCTAssertEqual(bar.midX, progress.midX, accuracy: 1)
+        XCTAssertEqual(bar.midY, progress.midY, accuracy: 1)
+        capture("lcd-apple-volume", from: element("classic.display"))
         capture("classic-apple-output")
         device("shuffle")
         XCTAssertFalse(app.staticTexts["请使用系统音量键"].exists)

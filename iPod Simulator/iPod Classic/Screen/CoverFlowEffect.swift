@@ -99,20 +99,6 @@ private struct CoverDeck: View {
 			ForEach(first ..< end, id: \.self) { index in
 				card(vm.albums[index], at: index)
 			}
-			if showCaption, opening < 0.04,
-				vm.albums.indices.contains(selection) {
-				VStack(spacing: 0) {
-					Text(vm.albums[selection].name)
-						.foregroundStyle(.black)
-					Text(vm.albums[selection].artist)
-						.foregroundStyle(.gray)
-				}
-				.font(.custom("MyriadPro-Regular", size: 10.5))
-				.lineLimit(1)
-				.frame(width: 212)
-				.offset(y: 50)
-				.zIndex(12)
-			}
 		}
 		.frame(width: 288, height: 192)
 	}
@@ -136,7 +122,7 @@ private struct CoverDeck: View {
 			if face.showsTracks {
 				album_back(album)
 			} else {
-				albumFront(album)
+				albumFront(album, selected: index == selection)
 			}
 		}
 		.rotation3DEffect(
@@ -147,58 +133,33 @@ private struct CoverDeck: View {
 		.offset(
 			x: x + direction * 144 * away,
 			y: face.showsTracks
-				? 0 : (-24 + 2 * side) * (1 - 2 * flip)
+				? 0 : -3 * (1 - 2 * flip)
 		)
 		.zIndex(10 - distance + flip)
 	}
 
-	private func albumFront(_ album: AlbumGroup) -> some View
+	private func albumFront(_ album: AlbumGroup, selected: Bool)
+		-> some View
 	{
-		VStack(spacing: 0) {
-			artwork(album)
-				.overlay(
-					Rectangle().stroke(
-						.black.opacity(0.14),
-						lineWidth: 0.6)
-				)
-				.shadow(
-					color: .black.opacity(0.42), radius: 3,
-					y: 2)
-			artwork(album)
-				.scaleEffect(y: -1)
-				.frame(height: 22, alignment: .top)
-				.clipped()
-				.mask(
-					LinearGradient(
-						colors: [
-							.white.opacity(0.3),
-							.clear
-						],
-						startPoint: .top,
-						endPoint: .bottom))
+		let song = album.artworkIndex.flatMap { index in
+			vm.songs.indices.contains(index) ? vm.songs[index] : nil
 		}
-		.frame(width: cover_size, height: cover_size + 22)
-	}
-
-	@ViewBuilder private func artwork(_ album: AlbumGroup) -> some View
-	{
-		if let index = album.artworkIndex,
-			vm.songs.indices.contains(index) {
-			TrackArtwork(song: vm.songs[index], size: cover_size)
-		} else {
-			ZStack {
-				LinearGradient(
-					colors: [
-						Color(white: 0.86),
-						Color(white: 0.58)
-					],
-					startPoint: .top, endPoint: .bottom)
-				Image(systemName: "music.note")
-					.font(.system(size: 30, weight: .light))
-					.foregroundStyle(Color(white: 0.32))
+		return VStack(spacing: 0) {
+			ClassicArtwork(
+				song: song, size: cover_size,
+				presentation: .coverFlow)
+			if selected && showCaption && opening < 0.04 {
+				VStack(spacing: 0) {
+					Text(album.name).foregroundStyle(.black)
+					Text(album.artist).foregroundStyle(
+						.gray)
+				}
+				.font(.custom("MyriadPro-Regular", size: 10.5))
+				.lineLimit(1)
+				.frame(width: 178)
 			}
-			.frame(width: cover_size, height: cover_size)
 		}
+		.frame(width: cover_size, height: 158, alignment: .top)
 	}
 
 	private func album_back(_ album: AlbumGroup) -> some View

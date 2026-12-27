@@ -1,114 +1,83 @@
 import SwiftUI
 
-/// Native 320 × 240 coordinates from the Classic user guide, pp. 24–26.
-/// Scale once into the existing 288 × 216 LCD. The transport replaces only
-/// the bottom row, so pressing Select never moves the jacket or the metadata.
+/// The LCD, jacket and transport use the original Classic point sizes.
+/// Only the five-line metadata column retains the newer player typography.
 struct MusicPlaying: View {
 	@ObservedObject var vm: MusicPlayerViewModel
 	@EnvironmentObject private var menu: MenuCase
-	@StateObject private var battery = BatteryMonitor()
 	let layer: PlaybackLayer
 
 	var body: some View {
-		ZStack(alignment: .topLeading) {
-			Color.white
-			header
-			if let song = vm.current_song, !vm.preparing {
-				if layer == .details {
-					details(song).frame(
-						width: 288, height: 200
-					).offset(x: 16, y: 30)
-				} else if layer == .lyrics {
-					lyrics(song).offset(y: 21)
-				} else {
-					ClassicJacket(song: song)
-						.frame(
-							width: 135, height: 168,
-							alignment: .top
-						)
-						.offset(x: 10, y: 35)
-					metadata(song).offset(x: 159, y: 57)
-					modes.offset(x: 260, y: 22)
-					ClassicTransport(vm: vm, layer: layer)
-						.frame(width: 320, height: 38)
-						.offset(y: 194)
-				}
-			} else {
-				ClassicEmpty().frame(width: 320, height: 220)
-					.offset(y: 20)
-			}
+		VStack(spacing: 0) {
+			TopBarView(
+				current_menu_title: menu.title(
+					for: .now_playing))
+			content
 		}
-		.frame(width: 320, height: 240)
+		.frame(width: 288, height: 216)
 		.clipped()
+		// Don't let the invisible part of a reflection or marquee extend over the wheel.
+		.contentShape(.accessibility, Rectangle())
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("classic.display")
-		.scaleEffect(0.9)
-		.frame(width: 288, height: 216)
 	}
 
-	private var header: some View {
-		HStack(spacing: 6) {
-			Text(menu.label("正在播放"))
-				.font(.system(size: 13, weight: .bold))
-				.accessibilityIdentifier("classic.title")
-			Spacer()
-			Image(
-				systemName: vm.is_playing
-					? "play.fill" : "pause.fill"
-			)
-			.font(.system(size: 13, weight: .bold))
-			.foregroundStyle(
-				LinearGradient(
-					colors: [.cyan, .blue, .cyan],
-					startPoint: .top, endPoint: .bottom)
-			)
-			.shadow(color: .black.opacity(0.4), radius: 0.5, y: 0.6)
-			.accessibilityLabel(
-				menu.label(vm.is_playing ? "正在播放" : "已暂停")
-			)
-			.accessibilityIdentifier("classic.playbackStatus")
-			BatteryIcon(
-				monitor: battery,
-				level: CGFloat(battery.battery_level),
-				is_low_power_mode: battery.is_low_power_mode
-			)
-			.scaleEffect(0.8).frame(width: 23)
-		}
-		.padding(.leading, 9).padding(.trailing, 6)
-		.frame(width: 320, height: 20)
-		.background(
-			LinearGradient(
-				colors: [
-					.white, Color(white: 0.90),
-					Color(white: 0.71)
-				],
-				startPoint: .top, endPoint: .bottom)
-		)
-		.overlay(alignment: .bottom) {
-			Color(white: 0.37).frame(height: 1)
+	@ViewBuilder private var content: some View {
+		if let song = vm.current_song, !vm.preparing {
+			switch layer {
+			case .details:
+				details(song).padding(.horizontal, 14).frame(
+					width: 288, height: 192)
+			case .lyrics:
+				lyrics(song)
+			default:
+				LazyVStack(spacing: 10) {
+					modes
+					HStack(spacing: 10) {
+						ClassicArtwork(
+							song: song, size: 100,
+							presentation: .jacket)
+						metadata(song)
+							.scaleEffect(0.9)
+							.frame(
+								width: 140,
+								height: 83)
+					}
+					ClassicTransport(vm: vm, layer: layer)
+						.frame(width: 250, height: 20)
+				}
+				.frame(width: 250)
+				.padding()
+			}
+		} else {
+			ClassicEmpty()
 		}
 	}
 
 	private var modes: some View {
-		HStack(spacing: 5) {
-			if vm.shuffleEnabled {
-				Image(systemName: "shuffle")
+		// Keep the artwork and meter still when both mode icons are off.
+		let repeatIcon = vm.repeatMode == .one ? "repeat.1" : "repeat"
+		return Image(systemName: "repeat")
+			.hidden()
+			.frame(maxWidth: .infinity)
+			.overlay(alignment: .trailing) {
+				HStack(spacing: 8) {
+					if vm.shuffleEnabled {
+						Image(systemName: "shuffle")
+					}
+					if vm.repeatMode != .off {
+						Image(systemName: repeatIcon)
+					}
+				}
 			}
-			if vm.repeatMode != .off {
-				Image(
-					systemName: vm.repeatMode == .one
-						? "repeat.1" : "repeat")
-			}
-		}
-		.font(.system(size: 15, weight: .bold))
-		.foregroundStyle(Color(white: 0.17))
-		.frame(width: 52, height: 17, alignment: .trailing)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(menu.label(layer.rawValue))
-		.accessibilityValue(
-			"\(vm.queue.cursor + 1) / \(vm.queue.group.indices.count)"
-		)
-		.accessibilityIdentifier("classic.layer")
+			.font(.caption)
+			.foregroundStyle(.gray)
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(menu.label(layer.rawValue))
+			.accessibilityValue(
+				"\(vm.queue.cursor + 1) / \(vm.queue.group.indices.count)"
+			)
+			.accessibilityIdentifier("classic.layer")
 	}
 
 	private func metadata(_ song: Song) -> some View
@@ -120,6 +89,7 @@ struct MusicPlaying: View {
 				height: 20, behavior: .overflowAfterPause
 			)
 			.foregroundStyle(.black)
+			.contentShape(.accessibility, Rectangle())
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(song.name)
 			.accessibilityIdentifier("classic.track")
@@ -174,7 +144,7 @@ struct MusicPlaying: View {
 				_, line in proxy.scrollTo(line, anchor: .top)
 			}
 		}
-		.font(.system(size: 15)).frame(width: 320, height: 218)
+		.font(.system(size: 13.5))
 		.accessibilityElement(children: .contain)
 		.accessibilityValue(
 			"\(menu.lyricLine + 1) / \(song.lyrics.count)"
@@ -211,78 +181,11 @@ struct MusicPlaying: View {
 	}
 }
 
-private struct ClassicJacket: View {
-	let song: Song
-
-	var body: some View {
-		VStack(spacing: 0) {
-			artwork
-			artwork.scaleEffect(y: -1)
-				.mask(
-					LinearGradient(
-						stops: [
-							.init(
-								color: .white
-									.opacity(
-										0.30
-									),
-								location: 0),
-							.init(
-								color: .clear,
-								location: 0.28)
-						], startPoint: .top,
-						endPoint: .bottom))
-		}
-		.frame(width: 135, height: 168, alignment: .top)
-		.clipped()
-		.projectionEffect(projection)
-		.id(song.id)
-		.accessibilityHidden(true)
-	}
-
-	// Both edges share the same vanishing point, including the reflection.
-	private var projection: ProjectionTransform {
-		var transform = CATransform3DIdentity
-		transform.m11 = 1.17
-		transform.m12 = 0.082
-		transform.m14 = 0.17 / 135
-		return ProjectionTransform(transform)
-	}
-
-	@ViewBuilder private var artwork: some View {
-		if song.hasArtwork {
-			TrackArtwork(song: song, size: 135).frame(
-				width: 135, height: 130
-			).clipped()
-		} else {
-			LinearGradient(
-				colors: [
-					Color(
-						red: 0.37, green: 0.79,
-						blue: 0.98),
-					Color(
-						red: 0.18, green: 0.52,
-						blue: 0.94)
-				],
-				startPoint: .top, endPoint: .bottom
-			)
-			.overlay {
-				Image(systemName: "music.note").resizable()
-					.scaledToFit()
-					.frame(width: 88, height: 94)
-					.foregroundStyle(.white.opacity(0.95))
-					.shadow(
-						color: .black.opacity(0.23),
-						radius: 2, y: 3)
-			}
-			.frame(width: 135, height: 130)
-		}
-	}
-}
-
-func playbackTime(_ seconds: TimeInterval) -> String
+func playbackTime(_ seconds: TimeInterval, padMinutes: Bool = false) -> String
 {
 	let value = Int(
 		seconds.isFinite ? max(0, min(seconds, 999_999_999)) : 0)
-	return String(format: "%d:%02d", value / 60, value % 60)
+	return String(
+		format: padMinutes ? "%02d:%02d" : "%d:%02d", value / 60,
+		value % 60)
 }

@@ -53,9 +53,10 @@ struct RandomCoverView: View {
 			let indices =
 				kind == .music
 				? vm.albumArtworkIndices : vm.artworkIndices
-			TrackArtwork(song: vm.songs[indices[index]], size: 216)
+			ClassicArtwork(
+				song: vm.songs[indices[index]], size: 216)
 		case .now_playing:
-			TrackArtwork(song: vm.current_song, size: 216)
+			ClassicArtwork(song: vm.current_song, size: 216)
 		case .settings:
 			EmptyView()
 		}
@@ -65,7 +66,14 @@ struct RandomCoverView: View {
 		ZStack {
 			Color(white: 0.9)
 			if previewCount == 0 {
-				empty_preview
+				if !vm.songs.isEmpty
+					&& (kind == .music || kind == .shuffle
+						|| kind == .now_playing) {
+					ClassicMissingArtwork().frame(
+						width: 216, height: 216)
+				} else {
+					empty_preview
+				}
 			} else if reduceMotion {
 				preview(at: 0)
 			} else {

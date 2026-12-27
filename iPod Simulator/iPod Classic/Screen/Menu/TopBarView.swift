@@ -9,6 +9,7 @@ import SwiftUI
 
 struct TopBarView: View {
 	@EnvironmentObject var vm: MusicPlayerViewModel
+	@EnvironmentObject private var menu: MenuCase
 	@StateObject private var monitor = BatteryMonitor()
 
 	let current_menu_title: String
@@ -35,26 +36,7 @@ struct TopBarView: View {
 
 				Spacer()
 
-				Image(
-					systemName: vm.is_playing
-						? "play.fill" : "pause.fill"
-				)
-				.foregroundStyle(
-					LinearGradient(
-						colors: [
-							.blue,
-							.skyblue.opacity(
-								vm.is_playing
-									? 1
-									: 0.9),
-							.blue
-						],
-						startPoint: .top,
-						endPoint: .bottom)
-				)
-				.shadow(color: .gray, radius: 1)
-				.accessibilityLabel(
-					vm.is_playing ? "正在播放" : "已暂停")
+				playbackAction
 
 				BatteryIcon(
 					monitor: monitor,
@@ -68,6 +50,23 @@ struct TopBarView: View {
 			}.foregroundColor(.black)
 		}.frame(height: 24)
 	}
+	// The original title bar shows the available action. VoiceOver reads the state.
+	private var playbackAction: some View {
+		let playing = vm.is_playing
+		let symbol = Image(
+			systemName: playing ? "pause.fill" : "play.fill")
+		let center = Color.skyblue.opacity(playing ? 1 : 0.9)
+		return symbol.overlay(
+			LinearGradient(
+				colors: [.blue, center, .blue],
+				startPoint: .top, endPoint: .bottom)
+		)
+		.mask(symbol)
+		.shadow(color: .gray, radius: 1)
+		.accessibilityLabel(menu.label(playing ? "正在播放" : "已暂停"))
+		.accessibilityIdentifier("classic.playbackStatus")
+	}
+
 }
 
 struct BatteryIcon: View {

@@ -2,8 +2,10 @@ import AVFoundation
 
 @MainActor
 protocol ShuffleOutput: AnyObject {
+	/// Called once after the cue and all language runs have ended or been stopped.
 	func announce(
-		_ message: String?, cue: String?, player: MusicPlayerViewModel)
+		_ message: String?, cue: String?, player: MusicPlayerViewModel,
+		completion: (() -> Void)?)
 	func playVolumeStep()
 	func stop()
 }
@@ -26,6 +28,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	private var remaining: ArraySlice<SpeechRun> = []
 	private weak var music: MusicPlayerViewModel?
 	private var timeout: Task<Void, Never>?
+	private var completion: (() -> Void)?
 
 	init(
 		makeSynthesizer: @escaping () -> AVSpeechSynthesizer = {
@@ -37,19 +40,30 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	}
 
 	func announce(
-		_ message: String?, cue: String?, player: MusicPlayerViewModel
+		_ message: String?, cue: String?, player: MusicPlayerViewModel,
+		completion: (() -> Void)? = nil
 	)
 	{
 		endAnnouncement()
 		guard message != nil || cue != nil else {
+			completion?()
 			return
 		}
+		self.completion = completion
 		music = player
 		player.duck_music_volume()
 		timeout = Task { [weak self] in
-			try? await Task.sleep(for: .seconds(30))
-			if !Task.isCancelled {
-				self?.endAnnouncement()
+			// Recover missing delegate events without cutting off long names.
+			while !Task.isCancelled {
+				try? await Task.sleep(for: .seconds(30))
+				guard !Task.isCancelled, let self else {
+					return
+				}
+				if self.active == nil
+					|| !self.synthesizer.isSpeaking {
+					self.endAnnouncement()
+					return
+				}
 			}
 		}
 		if let cue {
@@ -112,6 +126,8 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 
 	private func endAnnouncement()
 	{
+		let finished = completion
+		completion = nil
 		remaining = []
 		timeout?.cancel()
 		timeout = nil
@@ -122,6 +138,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 		}
 		music?.restore_music_volume()
 		music = nil
+		finished?()
 	}
 
 	nonisolated func speechSynthesizer(

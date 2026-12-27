@@ -23,13 +23,23 @@ private final class ShuffleSpeechProbe: AVSpeechSynthesizer {
   var messages = [String]()
   var sounds = [String]()
   var playing = false
+  private var completion: (() -> Void)?
   func playVolumeStep() { sounds.append("sn00") }
-  func announce(_ message: String?, cue: String?, player: MusicPlayerViewModel) {
+  func announce(_ message: String?, cue: String?, player: MusicPlayerViewModel, completion: (() -> Void)?) {
+    stop()
     if let message { messages.append(message) }
     if let cue { sounds.append(cue) }
     playing = message != nil || cue != nil
+    self.completion = completion
+    if !playing { finish() }
   }
-  func stop() { playing = false }
+  func finish() {
+    let callback = completion
+    completion = nil
+    playing = false
+    callback?()
+  }
+  func stop() { finish() }
 }
 
 extension ReviewRegression {
@@ -45,7 +55,9 @@ extension ReviewRegression {
       media: LocalMedia(bundle: root, documents: root.appending(path: "media")),
       service: service, systemVolume: output, photos: TestPhotos())
     await vm.waitForLibrary()
-    let tracks = LibrarySnapshot(songs: Array(songs().prefix(3)))
+    let tracks = LibrarySnapshot(songs: Array(songs().prefix(3)), playlists: [
+      TrackGroup(id: "mix", name: "清晨 Sky，ナノ", indices: [2, 1])
+    ])
     vm.install(tracks, source: .appleMusic)
     vm.play_song(at: 0)
     await vm.waitForPlayback()
@@ -148,14 +160,29 @@ extension ReviewRegression {
     controls.up(.voice)
     expect(controls.candidate?.id == "all" && vm.is_ducked && speech.sharedSessions.last == false,
            "a held VoiceOver key uses the same MusicKit speech session as a title")
-    let expired = speech.utterances.last!
-    try? await Task.sleep(for: .milliseconds(950))
+    tap(.next)
+    let replacedName = speech.utterances.last!
+    tap(.previous); tap(.next)
+    let firstRun = speech.utterances.count
+    speech.finish(replacedName)
+    await Task.yield()
+    expect(controls.candidate?.id == "mix" && vm.is_ducked && speech.utterances.count == firstRun,
+           "returning to the same playlist ignores its old delegate callback")
     tap(.minus)
     service.state = MusicSnapshot(position: 0, time: 0.7, playing: true)
     service.playbackChanged?()
-    try? await Task.sleep(for: .milliseconds(1300))
-    expect(controls.candidate != nil && vm.is_ducked, "a volume tap restarts the idle timer")
-    try? await Task.sleep(for: .milliseconds(900))
+    await finishRun()
+    await finishRun()
+    try? await Task.sleep(for: .milliseconds(2240))
+    expect(controls.candidate?.id == "mix" && vm.is_ducked && speech.utterances.count == firstRun + 2
+           && speech.utterances.last?.speechString.contains("ナノ") == true,
+           "two seconds during the last language run cannot dismiss the list")
+    let expired = speech.utterances.last!
+    await finishRun()
+    expect(!vm.is_ducked && controls.candidate?.id == "mix", "volume returns as soon as the name finishes")
+    try? await Task.sleep(for: .milliseconds(1800))
+    expect(controls.candidate?.id == "mix", "the user has two full seconds after the last language")
+    try? await Task.sleep(for: .milliseconds(430))
     expect(controls.candidate == nil && !vm.is_ducked && vm.is_playing && service.state.playing
            && vm.current_song_index == 0 && vm.current_time == 0.7 && output.updates.count == 2
            && abs((output.level ?? 0) - 0.35) < 0.001,
@@ -189,10 +216,19 @@ extension ReviewRegression {
     tap(.plus)
     let progress = vm.current_time
     expect(vm.is_ducked && (audio?.volume ?? 1) < 0.1, "list narration ducks local music")
-    try? await Task.sleep(for: .milliseconds(2300))
+    try? await Task.sleep(for: .milliseconds(2130))
+    expect(controls.candidate != nil && vm.is_ducked, "a long local name keeps the list open")
+    await finishRun()
+    try? await Task.sleep(for: .milliseconds(950))
+    expect(controls.candidate != nil && !vm.is_ducked && abs((audio?.volume ?? 0) - 0.41) < 0.01,
+           "the latest volume is restored during the decision period")
+    tap(.minus)
+    try? await Task.sleep(for: .milliseconds(1310))
+    expect(controls.candidate != nil && !vm.is_ducked, "volume input after speech gives a fresh two seconds")
+    try? await Task.sleep(for: .milliseconds(930))
     expect(controls.candidate == nil && vm.player === audio && audio?.isPlaying == true
-           && vm.current_time > progress && !vm.is_ducked && abs((audio?.volume ?? 0) - 0.41) < 0.01,
-           "expired list restores the adjusted volume on the same playing track")
+           && vm.current_time > progress && !vm.is_ducked && abs((audio?.volume ?? 0) - 0.36) < 0.01,
+           "closing the list keeps the adjusted volume and same playing track")
     controls.detach()
     interrupt(session, .began)
     expect(!vm.is_playing && audio?.isPlaying == false, "a real app session interruption still pauses local audio")
@@ -330,13 +366,18 @@ extension ReviewRegression {
     vm.songs = Array(songs().prefix(3))
     vm.play_song(at: 0)
     let first = vm.player
-    await hold(.voice, 2750)
+    shuffle.down(.voice)
+    try? await Task.sleep(for: .milliseconds(600))
+    probe.finish()
+    try? await Task.sleep(for: .milliseconds(2150))
+    shuffle.up(.voice)
     expect(shuffle.candidate?.id == "all" && probe.sounds.last == "sn01", "holding voice is not idle time")
     try? await Task.sleep(for: .milliseconds(1100))
     tap(.next)
     expect(shuffle.candidate?.id == "all" && vm.current_song_index == 0, "single list cycles in place")
+    probe.finish()
     try? await Task.sleep(for: .milliseconds(1820))
-    expect(shuffle.candidate != nil && probe.playing, "selection is active until two seconds after browsing")
+    expect(shuffle.candidate != nil && !probe.playing, "selection stays open after narration finishes")
     try? await Task.sleep(for: .milliseconds(380))
     expect(shuffle.candidate == nil && !probe.playing && vm.player === first && vm.current_time > 1 && vm.is_playing,
            "two idle seconds close selection and leave live playback alone")
@@ -350,6 +391,7 @@ extension ReviewRegression {
     tap(.next)
     expect(shuffle.candidate?.name == "C" && vm.player === first, "next cycles without transport")
     shuffle.down(.plus)
+    probe.finish()
     try? await Task.sleep(for: .milliseconds(2130))
     expect(shuffle.candidate?.name == "C", "holding a volume key is not idle time")
     shuffle.cancelPress(.plus)

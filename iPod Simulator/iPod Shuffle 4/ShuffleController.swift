@@ -49,6 +49,7 @@ final class ShuffleController: ObservableObject {
 	private var holdTask: Task<Void, Never>?
 	private var voiceTapTask: Task<Void, Never>?
 	private var selectionTask: Task<Void, Never>?
+	private var selectionSpeech: UUID?
 	private var held = false
 	private var started: ContinuousClock.Instant?
 	private var seekEntry: String?
@@ -176,11 +177,10 @@ final class ShuffleController: ObservableObject {
 		if !held && started.duration(to: .now) >= key.holdTime {
 			_ = holdTick(key)
 		}
-		let tap = pressed == key && !held && canPress(key) && !locked
-		cancelPress()
-		if tap {
+		if pressed == key && !held && canPress(key) && !locked {
 			shortPress(key)
 		}
+		cancelPress()
 	}
 
 	func cancelPress(_ key: ShuffleKey? = nil)
@@ -194,9 +194,7 @@ final class ShuffleController: ObservableObject {
 		started = nil
 		seekEntry = nil
 		held = false
-		if candidate != nil {
-			scheduleTimeout()
-		}
+		scheduleTimeoutIfIdle()
 	}
 
 	private func holdTick(_ key: ShuffleKey) -> Bool
@@ -230,7 +228,7 @@ final class ShuffleController: ObservableObject {
 				vm.choices.first(where: {
 					$0.id == vm.queue.group.id
 				}) ?? vm.choices.first
-			announce(candidate?.name, cue: "sn01")
+			announceSelection(cue: "sn01")
 			return false
 		case .center:
 			// Only a short press confirms a list. Locking leaves playback alone.
@@ -354,7 +352,7 @@ final class ShuffleController: ObservableObject {
 			lists.firstIndex(where: { $0.id == candidate.id }) ?? 0
 		let next = lists[(current + step + lists.count) % lists.count]
 		self.candidate = next
-		announce(next.name)
+		announceSelection()
 	}
 
 	private func confirm()
@@ -380,17 +378,45 @@ final class ShuffleController: ObservableObject {
 		}
 	}
 
-	private func scheduleTimeout()
+	private func announceSelection(cue: String? = nil)
 	{
+		guard let candidate else {
+			return
+		}
+		guard settings?.voiceOver == true else {
+			announce(candidate.name, cue: cue)
+			return
+		}
+		// A list can be revisited before its previous speech callback arrives.
+		let id = UUID()
+		selectionSpeech = id
+		announce(candidate.name, cue: cue) { [weak self] in
+			guard let self, self.selectionSpeech == id else {
+				return
+			}
+			self.selectionSpeech = nil
+			self.scheduleTimeoutIfIdle()
+		}
+	}
+
+	private func scheduleTimeoutIfIdle()
+	{
+		guard candidate != nil, pressed == nil, selectionSpeech == nil
+		else {
+			return
+		}
+		selectionTask?.cancel()
 		let deadline = ContinuousClock.now + selectionTimeout
 		selectionTask = Task { [weak self] in
 			try? await Task.sleep(
 				until: deadline, clock: .continuous)
-			guard !Task.isCancelled, let self, self.pressed == nil
+			guard !Task.isCancelled, let self, self.pressed == nil,
+				self.selectionSpeech == nil
 			else {
 				return
 			}
-			self.endSelection()
+			self.selectionTask = nil
+			self.candidate = nil
 		}
 	}
 
@@ -398,9 +424,8 @@ final class ShuffleController: ObservableObject {
 	{
 		selectionTask?.cancel()
 		selectionTask = nil
+		selectionSpeech = nil
 		candidate = nil
-		// Use the same speech cleanup as a finished title announcement.
-		// The music player owns its current entry, play state and volume.
 		output.stop()
 	}
 
@@ -415,9 +440,13 @@ final class ShuffleController: ObservableObject {
 		}
 	}
 
-	private func announce(_ message: String?, cue: String? = nil)
+	private func announce(
+		_ message: String?, cue: String? = nil,
+		completion: (() -> Void)? = nil
+	)
 	{
 		guard active, mode != .off, let vm, let settings else {
+			completion?()
 			return
 		}
 		if let message {
@@ -425,6 +454,7 @@ final class ShuffleController: ObservableObject {
 		}
 		output.announce(
 			settings.voiceOver ? message : nil,
-			cue: settings.sounds ? cue : nil, player: vm)
+			cue: settings.sounds ? cue : nil, player: vm,
+			completion: completion)
 	}
 }

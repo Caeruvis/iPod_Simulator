@@ -352,7 +352,7 @@ final class DeviceInteractions: XCTestCase {
         require("shuffle.center")
         app.segmentedControls.firstMatch.buttons.element(boundBy: 1).tap()
         tap("shuffle.center")
-        // Holding the button is activity. The two seconds start when it is released.
+        // VoiceOver is disabled for these UI tests, so release starts the idle period.
         element("shuffle.voice").press(forDuration: 2.85)
         let selection = element("shuffle.selection")
         XCTAssertTrue(selection.exists)

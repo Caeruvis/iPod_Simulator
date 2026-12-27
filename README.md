@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | [Classic 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1195_ipod_classic_160gb_user_guide.pdf) | 沿转盘旋转，中心键选择。左右切歌，下方播放或暂停。 | MENU 逐级返回，保留父菜单的选中行、专辑和照片位置。 |
 | [Shuffle 4 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1550_ipod_shuffle_2015_user_guide.pdf) | 顶部选择随机、重复或 OFF。圆环控制切歌和音量，中央键播放或暂停。 | 中央键长按约 **2 秒** 锁定或解锁。拖出按键、切 OFF 或离开机型会取消手势。 |
-| [nano 6 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf) | 左右滑动主屏幕，点按图标打开应用。顶部侧键调音量。 | 左上箭头退一级，机身顶部的主页键返回原图标页。 |
+| [nano 6 手册](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf) | 左右滑动主屏幕，轻按打开，长按整理图标。顶部加减键调音量。 | 右滑退回上一屏。长按标题栏或轻按机身右上长键，回到原来的图标页。 |
 
 ### Classic
 
@@ -50,13 +50,19 @@
 
 机身沿用 Shuffle 的银色、侧边渐变和按键高光。轮廓取自 [Apple 第六代 iPod nano 使用手册第 5 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=5) 的正视图。以机身宽度为基准，高度约为 **91.86%**，玻璃宽度约为 **89.42%**，方形触屏边长约为 **71.18%**。屏幕按 [Apple 技术规格](https://support.apple.com/zh-cn/112432) 保持 1∶1。各部件尺寸与触摸区域见 [NanoGeometry.swift](iPod%20Simulator/iPod%20Nano%206/NanoGeometry.swift)。
 
-上方的减号、加号和主页键与各自的金属按键对齐。右上长键沿用模拟器的返回主屏功能。主屏采用[手册第 15 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=15) 的四图标布局，左右滑动翻页，进入应用后再返回会停在原页。
+**主屏幕** 默认采用 [CNET 拍摄的 1.2 版大图标](https://www.youtube.com/watch?v=3KsOewmo3yA&t=8s)。首次打开时，“音乐”居中，两侧露出“正在播放”和“收音机”。在 **设置 → 通用 → 主屏幕 → 小图标** 切换到四格布局。长按图标进入整理模式，拖到新位置或屏幕边缘换页，长按图标或按右上长键保存。排列和图标大小会保留。参见 [Apple 手册第 15 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=15)。
 
-| 主屏 | 应用 | 可用操作 |
+**手势与动画** 参考 [CNET 演示的列表、返回及旋转操作](https://www.youtube.com/watch?v=AWqzw7yVi8c&t=45s)。滑动主屏时壁纸留在原位。进入应用时整页从右侧滑进，右滑时标题栏和内容一起移开，下面的列表保留滚动位置。短拖松手会回到原页，到达首尾时会回弹。双指扭转会以 **90°** 为单位旋转屏幕。转场时长是按视频估算的，系统启用“减弱动态效果”后会直接切换。机身右上长键沿用模拟器的回主屏功能。
+
+| 四格默认顺序 | 应用 | 操作 |
 | --- | --- | --- |
-| 第一页 | 音乐、正在播放、时钟、照片 | 浏览分组，选曲、拖动进度和调音量。时钟包含世界时间、秒表和倒计时。照片支持网格、大图和双向滑动。 |
-| 第二页 | 设置、收音机、健身、Genius 混曲 | 修改播放与外观偏好。**模拟 FM** 可调频、收藏和播放调频底噪。**模拟 Genius** 只按当前曲库的艺人、专辑或类型生成队列。 |
-| 第三页 | Podcast、语音备忘录 | 按节目和单集选择本地播客并续播。授权后可录音、停止、回放和确认删除。录音存放在 `Documents/Voice Memos/`。 |
+| 第一页 | 正在播放、音乐 | 在歌曲列表右侧拖动索引，点标题回到顶部，左滑查看长名称。点封面隐藏或显示控制，左滑依次查看进度和内嵌歌词。点右下角查看评分和专辑曲目。 |
+| 第一页 | 收音机、健身 | 拖动刻度调频，点频率放大显示，左滑可暂停和回放。**模拟 FM** 使用本地循环底噪模拟 15 分钟的时间轴。健身可查看步行记录。 |
+| 第二页 | 时钟、照片 | 轻按表盘后用左右箭头切换，点中间的序号查看世界时钟。左滑进入秒表、分圈和倒计时。照片支持左右切换、双击放大、拖动和幻灯片。 |
+| 第二页 | Podcast、语音备忘录 | 按节目和单集选择本地播客并续播。授权后可录音、停止、回放和确认删除。录音存放在 `Documents/Voice Memos/`。 |
+| 第三页 | 设置、Genius 混曲 | 调整通用选项、播放方式和机身颜色。左右滑动专辑拼图，点中央播放，点右下角选择分类。**模拟 Genius** 按当前曲库的艺人、专辑或类型生成队列。 |
+
+播放页按 [CNET 的实机画面](https://www.youtube.com/watch?v=3KsOewmo3yA&t=104s) 和 [Apple 手册第 19–20 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=20) 排列封面、表演者、歌名和专辑。播放时短暂停留在首屏会淡出控件，暂停后保持显示。长按前进或后退键可快进、快退，拖进度条时向上移能精细定位。混曲、模拟收音机与时钟分别参考 [第 26 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=26)、[第 28–30 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=28) 和 [第 42–43 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=42)。表盘切换条和淡出参考 [iDownloadBlog 的实机演示](https://www.youtube.com/watch?v=ZVgH7xIBHgg&t=227s)，本版提供五款表盘。
 
 **健身** 使用 [Core Motion 计步器](https://developer.apple.com/documentation/coremotion/cmpedometer)，首次查询需用户点按。无传感器或未获授权时显示具体状态。开始步行前可调整体重，默认 **60 kg**。热量按中速平地步行的 **3.8 MET**、体重和运动小时数估算，依据[活动能耗汇编第 17190 项](https://pacompendium.com/walking/)及 [MET 能耗换算](https://pmc.ncbi.nlm.nih.gov/articles/PMC9453687/)。
 
@@ -76,6 +82,8 @@
 
 - `Models/MusicPlayerFunction.swift` 负责共享播放状态，`PlaybackQueue.swift` 维护队列和历史。`MediaLibrary.swift` 读取本地文件，`PersonalMusic.swift` 隔离 MusicKit。元数据读取使用 [AVFoundation 异步加载](https://developer.apple.com/documentation/avfoundation/loading-media-data-asynchronously)，状态更新遵循 [Swift 并发与主执行器隔离](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/)。
 - `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ClassicSlide.swift` 计算左右栏、整页和专辑翻面的进度，由 [TimelineView](https://developer.apple.com/documentation/swiftui/timelineview) 刷新。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
+- Nano 的手势通过 [DragGesture.Value](https://developer.apple.com/documentation/swiftui/draggesture/value) 中的位移和预计落点决定翻页。计时、长按快进和控件淡出根据[任务取消规则](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/)停止更新。
+- `testNanoHomeLayoutsAndMotion` 检查两种主屏、滑动和短拖回弹，`testNanoRotationAndIconEditing` 检查双指旋转与整理图标。加上 `--media` 后，`testNanoAutomaticAdvance` 验证模拟队列自动换曲，`testNanoIndexAndStatusBar` 检查索引和长名称，`testNanoPlaybackPanels` 检查进度、歌词、评分与返回。
 - `testNanoTopControls` 检查顶部按键的触摸范围、音量变化和跨级返回，`testNanoFinishes` 检查深色模式下的机身配色。`tests/ShuffleRegression.swift` 分别检查提示音和语音请求，并用实际提示音播放器复测换档时的音量和播放状态。
 - 自动测试要求 Xcode、Python 3、FFmpeg 和 ffprobe。模拟器回归、界面测试使用已启动的模拟器。下列命令在仓库根目录执行，将 `SIMULATOR_UDID` 设为实际设备标识。
 

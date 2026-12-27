@@ -41,6 +41,79 @@ extension ReviewRegression {
     }
   }
 
+  @MainActor private static func testNanoMotion(_ nano: NanoState, store: UserDefaults) {
+    expect(!nano.smallIcons && nano.icons[nano.page] == .music, "center music in the large icon strip")
+    expect(nano.pageCount == 10 && nano.icons.prefix(3) == [.playing, .music, .radio], "firmware 1.2 ordering")
+    nano.page = nano.icons.firstIndex(of: .settings)!
+    nano.open(.app(.settings))
+    nano.open(.general)
+    nano.open(.homeSettings)
+    nano.toggleIconSize()
+    nano.home()
+    expect(nano.smallIcons && nano.page == 2 && nano.pageCount == 3, "small icons keep Settings in view")
+    let pages = stride(from: 0, to: nano.icons.count, by: nano.perPage).map {
+      Array(nano.icons.dropFirst($0).prefix(nano.perPage))
+    }
+    expect(pages.map(\.count) == [4, 4, 2], "10 apps across three pages")
+    expect(Set(pages.flatMap { $0 }) == Set(NanoApp.allCases), "all apps reachable exactly once")
+    for (page, apps) in pages.enumerated() {
+      nano.page = page
+      for app in apps {
+        nano.open(.app(app))
+        expect(nano.current == .app(app), "app opens")
+        nano.back()
+        expect(nano.page == page && nano.current == nil, "home returns to original page")
+      }
+    }
+    nano.moveIcon(.photos, to: 0)
+    expect(nano.icons.first != .photos, "outside editing, a swipe cannot reorder icons")
+    nano.toggleEditing()
+    nano.moveIcon(.photos, to: 0)
+    nano.moveIcon(.fitness, to: 100)
+    nano.home()
+    let restored = NanoState(defaults: store)
+    expect(restored.icons.first == .photos && restored.icons.last == .fitness, "icon order survives restart")
+    expect(restored.smallIcons && !nano.editing && nano.page == 2, "size and page on commit")
+    store.set(["照片", "照片", "旧功能"], forKey: "nano.iconOrder")
+    let migrated = NanoState(defaults: store)
+    expect(migrated.icons.count == NanoApp.allCases.count && Set(migrated.icons) == Set(NanoApp.allCases),
+           "invalid or obsolete launchers cannot duplicate or lose apps")
+
+    func move(_ x: CGFloat, _ y: CGFloat = 0, _ index: Int = 0, home: Bool = false) -> NanoSwipe {
+      NanoSwipe.track(CGSize(width: x, height: y), index: index, count: 3, width: 288, canGoBack: !home)
+    }
+    expect(move(120, 160).target == .idle, "vertical scroll does not become a page gesture")
+    expect(move(6).change(predicted: 300, width: 288) == 0, "tap jitter never dismisses an app")
+    expect(move(70).change(predicted: 80, width: 288) == 0, "short pull restores the same screen")
+    expect(move(50).change(predicted: 230, width: 288) == -1, "fast horizontal flick")
+    expect(move(560).offset == 288 && move(100).target == .back, "back reveals stationary parent")
+    for x: CGFloat in [110, 156, 178, 208, 288] {
+      let swipe = move(x)
+      expect(swipe.offset + swipe.remainingSlide(width: 288) == 288, "back settles exactly at the screen edge")
+    }
+    expect(move(140, 0, 1).remainingSlide(width: 288) == 288, "panel drags do not shorten a later dismissal")
+    expect(move(140, 0, 1).target == .pages, "page two goes back to page one before leaving the app")
+    expect(move(-130).change(predicted: -150, width: 288) == 1, "swipe forward")
+    expect(move(150, home: true).offset < 50 && move(-200, 0, 2).offset > -55, "resist overdrag at both boundaries")
+    nano.open(.app(.playing))
+    nano.selectPanel(2, photoCount: 0, lyrics: false)
+    expect(nano.controls == 0, "empty lyrics never lead to a blank page")
+    nano.selectPanel(2, photoCount: 0, lyrics: true)
+    expect(nano.controls == 2, "lyrics use a third page")
+    nano.home()
+    nano.open(.app(.playing))
+    expect(nano.controls == 0 && nano.showControls, "reopening starts on transport")
+    nano.home()
+
+    func fraction(_ x: CGFloat, _ previousX: CGFloat?, _ rise: CGFloat) -> Double {
+      NanoScrub.fraction(x: x, previousX: previousX, previous: 0.5, rise: rise, width: 200)
+    }
+    expect(fraction(220, nil, 0) == 1 && fraction(-12, nil, 0) == 0, "clamped scrubber")
+    expect(fraction(150, 100, 0) == 0.75 && fraction(150, 100, 150) == 0.525, "upward movement increases precision")
+    expect(NanoSection.position(at: -1, count: 4) == 0 && NanoSection.position(at: 1.1, count: 4) == 3
+           && NanoSection.position(at: 0, count: 0) == nil, "index drag clamps both ends and survives empty library")
+  }
+
   @MainActor static func test_nano_and_preferences() async {
     testNanoGeometry()
     let suite = "local.ipod.regression." + UUID().uuidString
@@ -50,18 +123,8 @@ extension ReviewRegression {
     let settings = AppPreferences(defaults: store)
     let classic = MenuCase(defaults: store)
     let shuffle = ShuffleController(output: OutputProbe())
-    let nano = NanoState()
-    expect(NanoState.pages.map(\.count) == [4, 4, 2], "10 apps across three pages")
-    expect(Set(NanoState.pages.flatMap { $0 }) == Set(NanoApp.allCases), "all apps reachable exactly once")
-    for (page, apps) in NanoState.pages.enumerated() {
-      nano.page = page
-      for app in apps {
-        nano.open(.app(app))
-        expect(nano.current == .app(app), "app opens")
-        nano.back()
-        expect(nano.page == page && nano.current == nil, "home returns to original page")
-      }
-    }
+    let nano = NanoState(defaults: store)
+    testNanoMotion(nano, store: store)
     nano.open(.app(.photos))
     nano.showPhoto(0, count: 0)
     expect(nano.current == .app(.photos), "empty photos cannot select invalid index")
@@ -83,7 +146,16 @@ extension ReviewRegression {
     nano.open(.app(.music))
     expect(nano.stopwatch.seconds(at: now + 15) == 15, "stopwatch across page changes")
     expect(nano.countdown.seconds(at: now + 15) == 45, "timer across pages")
+    nano.stopwatch.mark(at: now + 14)
+    nano.stopwatch.mark(at: now + 17)
+    expect(nano.stopwatch.lap(0) == 14 && nano.stopwatch.lap(1) == 3, "stopwatch separates lap and total")
     nano.stopwatch.toggle(at: now + 20)
+    nano.stopwatch.mark(at: now + 32)
+    expect(nano.stopwatch.splits.count == 2 && nano.stopwatch.lap(2) == 0, "paused watches cannot add laps")
+    var resumed = nano.stopwatch
+    resumed.toggle(at: now + 40)
+    resumed.mark(at: now + 42)
+    expect(resumed.lap(2) == 5, "lap excludes time spent paused")
     nano.countdown.toggle(at: now + 20)
     expect(nano.stopwatch.seconds(at: now + 40) == 20, "stopwatch pause")
     expect(nano.countdown.seconds(at: now + 50) == 40, "countdown pause")
@@ -103,6 +175,19 @@ extension ReviewRegression {
     input[2].genre = "Folk"
     input[2].composer = "Alex"
     vm.songs = input
+    let music = NanoState.music(in: vm)
+    expect(music.indices == vm.classicTracks.indices.filter { $0 != 1 }, "only songs in the title-sorted nano queue")
+    let labels = [" A", "A", "B", "歌曲", "2"].map { Song(name: $0, artist: "", file_name: $0, duration: 1) }
+    let sections = NanoSection.index(.all(labels), in: labels)
+    expect(sections.map(\.row) == [0, 2, 3, 4] && sections.map(\.label) == ["A", "B", "G", "#"],
+           "alphabet rail groups trimmed and multilingual titles by first occurrence")
+    nano.prepareMixes(.artists, player: vm)
+    expect(!nano.mixes.isEmpty && nano.mixes.allSatisfy { group in
+      group.indices.contains { vm.songs[$0].canMix }
+    }, "the carousel only pages through playable mixes")
+    nano.mixPage = 99
+    nano.prepareMixes(.albums, player: vm)
+    expect(nano.mixPage == 0 && nano.geniusCategory == .albums, "changing mix categories resets paging")
     nano.mix(.all(vm.songs), player: vm)
     expect(Set(vm.queue.group.indices) == [0, 2] && vm.is_playing, "mix contains actual songs only")
     expect(vm.groups(.genres).first { $0.name == "Folk" }?.indices == [2], "genre grouping")
@@ -156,8 +241,24 @@ extension ReviewRegression {
     expect(radio.favorites == [1080] && radio.frequency == 1080, "FM presets persist")
     radio.toggle(player: vm)
     expect(radio.playing && !vm.is_playing, "simulated FM audio is exclusive")
+    let clockStart = radio.timeline!.start
+    radio.togglePause(player: vm, at: clockStart + 5)
+    expect(!radio.playing && radio.timeline?.position(at: clockStart + 12) == 5, "pause keeps the FM position")
+    radio.seek(3, at: clockStart + 12)
+    radio.togglePause(player: vm, at: clockStart + 14)
+    expect(radio.playing && radio.timeline?.position(at: clockStart + 16) == 5, "FM resumes from the thumb")
+    radio.tune(970)
+    expect(radio.timeline?.pausedAt == nil && radio.frequency == 970, "tuning clears delayed audio")
     radio.stop()
-    expect(!radio.playing, "radio stops")
+    expect(!radio.playing && radio.timeline == nil, "radio stops and releases the loop")
+    var fm = RadioTimeline(start: now)
+    fm.pause(at: now + 3)
+    expect(fm.position(at: now + 990) == 90, "FM pause history is bounded to 15 minutes")
+    fm.resume(at: now + 990)
+    fm.seek(-30, at: now + 995)
+    expect(fm.position(at: now + 995) == 95, "FM seek clamps the oldest instant")
+    fm.seek(2000, at: now + 998)
+    expect(fm.position(at: now + 998) == 998, "FM seek clamps the live edge")
     let device = FitnessLog(defaults: nil)
     device.refresh()
     expect(device.access == .unavailable, "no fabricated readings on a simulator or Catalyst")

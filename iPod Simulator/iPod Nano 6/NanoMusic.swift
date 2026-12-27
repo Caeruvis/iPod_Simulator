@@ -6,53 +6,213 @@ struct NanoRow: View {
 	var icon: String?
 	var song: Song?
 	var value: String?
+	var toggle: Bool?
+	var track = false
+	var speaker = false
+	var inset: CGFloat = 10
 	let action: () -> Void
 
 	var body: some View {
 		Button(action: action) {
 			HStack(spacing: 9) {
 				if let song {
-					TrackArtwork(song: song, size: 34)
-						.clipShape(
-							RoundedRectangle(
-								cornerRadius: 4)
-						)
+					TrackArtwork(song: song, size: 66)
 				}
 				if let icon {
-					Image(systemName: icon).foregroundStyle(
-						.cyan
-					).frame(width: 22)
+					Image(systemName: icon).font(
+						.system(size: 25)
+					)
+					.foregroundStyle(.secondary).frame(
+						width: 32)
 				}
 				VStack(alignment: .leading, spacing: 2) {
-					Text(title).font(
-						.system(
-							size: 16,
-							weight: .medium))
 					if let subtitle {
-						Text(subtitle).font(
-							.system(size: 12)
-						).foregroundStyle(.secondary)
+						NanoListName(text: title).font(
+							.system(
+								size: 23,
+								weight: .bold))
+						NanoListName(text: subtitle)
+							.font(.system(size: 20))
+							.foregroundStyle(
+								.secondary)
+					} else {
+						Text(title).font(
+							.system(
+								size: 23,
+								weight: .bold))
 					}
-				}
-				.lineLimit(1)
-				Spacer(minLength: 4)
-				if let value {
-					Text(value).font(.system(size: 14))
-						.foregroundStyle(.cyan)
-				} else {
+				}.lineLimit(1)
+				Spacer(minLength: 3)
+				if let toggle {
+					NanoSwitch(enabled: toggle)
+				} else if let value {
+					Text(value).font(
+						.system(
+							size: 19,
+							weight: .semibold)
+					)
+					.foregroundStyle(
+						Color(
+							red: 0.22, green: 0.37,
+							blue: 0.56))
+				} else if speaker {
+					Image(systemName: "speaker.wave.2.fill")
+						.font(.system(size: 18))
+				} else if !track {
 					Image(systemName: "chevron.right").font(
-						.caption
-					).foregroundStyle(.secondary)
+						.system(
+							size: 16, weight: .heavy
+						)
+					)
+					.foregroundStyle(.secondary)
 				}
 			}
-			.frame(minHeight: 44)
-			.padding(.horizontal, 12)
+			.padding(.leading, song == nil ? 12 : 0)
+			.padding(.trailing, inset)
+			.frame(height: 69)
 			.contentShape(Rectangle())
 			.overlay(alignment: .bottom) {
-				Divider().padding(.leading, 10)
+				Color(white: 0.82).frame(height: 1)
 			}
 		}
-		.buttonStyle(.plain)
+		.buttonStyle(NanoSelection())
+	}
+}
+
+/// A left swipe on a clipped name reveals its end without selecting the song.
+private struct NanoListName: View {
+	let text: String
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var overflow: CGFloat = 0
+	@State private var reading = false
+	@State private var distance: CGFloat = 0
+
+	var body: some View {
+		Text(text).lineLimit(1).opacity(reading ? 0 : 1)
+			.overlay(alignment: .leading) {
+				GeometryReader { size in
+				  let available = size.size.width
+				  Text(text).fixedSize()
+				    .onGeometryChange(for: CGFloat.self) {
+				      max(0, $0.size.width - available)
+				    } action: {
+				      overflow = $0
+				    }
+				    .offset(x: -distance)
+				    .opacity(reading ? 1 : 0)
+				}
+				.clipped().allowsHitTesting(false)
+				.accessibilityHidden(true)
+			}
+			.contentShape(Rectangle())
+			.simultaneousGesture(
+				DragGesture(minimumDistance: 16).onEnded {
+					event in
+					let delta = event.translation
+					if delta.width < -max(
+						24, abs(delta.height) * 1.2) {
+						reading = true
+					}
+				}, isEnabled: overflow > 1
+			)
+			.task(id: reading) {
+				guard reading else {
+					return
+				}
+				let duration =
+					reduceMotion
+					? 0 : min(8, max(0.45, overflow / 74))
+				withAnimation(
+					reduceMotion
+						? nil
+						: .linear(duration: duration)
+				) { distance = overflow }
+				defer {
+					distance = 0
+					reading = false
+				}
+				try? await Task.sleep(
+					for: .seconds(duration + 1.4))
+			}
+	}
+}
+
+// A standard Button also fires after dragging horizontally inside its row.
+private struct NanoSelection: PrimitiveButtonStyle {
+	@Environment(\.isEnabled) private var enabled
+	@State private var selected = false
+
+	func makeBody(configuration: Configuration) -> some View
+	{
+		let pressed = enabled && selected
+		configuration.label
+			.foregroundStyle(pressed ? Color.white : Color.black)
+			.background {
+				if pressed {
+					LinearGradient(
+						colors: [
+							Color(
+								red: 0.35,
+								green: 0.71,
+								blue: 1), .blue
+						],
+						startPoint: .top,
+						endPoint: .bottom)
+				}
+			}
+			.onTapGesture {
+				guard enabled else {
+					return
+				}
+				selected = true
+				configuration.trigger()
+			}
+			.task(id: selected) {
+				guard selected else {
+					return
+				}
+				try? await Task.sleep(for: .milliseconds(130))
+				selected = false
+			}
+			.accessibilityElement(children: .combine)
+			.accessibilityAddTraits(.isButton)
+			.accessibilityAction {
+				if enabled {
+					configuration.trigger()
+				}
+			}
+	}
+}
+
+private struct NanoSwitch: View {
+	let enabled: Bool
+	var body: some View {
+		HStack(spacing: 0) {
+			if !enabled {
+				handle
+			}
+			Text(enabled ? "ON" : "OFF").font(
+				.system(size: 15, weight: .bold)
+			)
+			.foregroundStyle(enabled ? .white : .gray).frame(
+				width: 42)
+			if enabled {
+				handle
+			}
+		}
+		.background(
+			enabled ? Color.blue.gradient : Color.white.gradient
+		)
+		.clipShape(RoundedRectangle(cornerRadius: 4))
+		.overlay(
+			RoundedRectangle(cornerRadius: 4).strokeBorder(
+				.black.opacity(0.32))
+		)
+		.accessibilityHidden(true)
+	}
+	private var handle: some View {
+		NanoSilverBar().frame(width: 22, height: 36)
+			.overlay(Rectangle().strokeBorder(.black.opacity(0.2)))
 	}
 }
 
@@ -80,11 +240,11 @@ struct NanoEmpty: View {
 				Text(message)
 			}
 			Text("可在 Classic 的设置中导入媒体").font(.caption)
-				.foregroundStyle(
-					.secondary)
+				.foregroundStyle(.secondary)
 		}
-		.font(.subheadline)
+		.font(.body)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.contentShape(Rectangle()).nanoHomeHold()
 	}
 }
 
@@ -93,25 +253,34 @@ struct NanoMusic: View {
 	@EnvironmentObject private var nano: NanoState
 	var body: some View {
 		ScrollView {
-			LazyVStack(spacing: 0) {
-				NanoRow(
-					title: "所有歌曲", icon: "music.note.list",
-					value: "\(vm.songs.count)"
-				) {
-					nano.open(.songs(vm.allTracks))
+			VStack(spacing: 0) {
+				NanoRow(title: "Genius 混曲", icon: "atom") {
+					nano.open(.app(.genius))
+				}.id("nano.top")
+				category(.playlists, "music.note.list")
+				category(.artists, "music.mic")
+				category(.albums, "square.stack.fill")
+				NanoRow(title: "歌曲", icon: "music.note") {
+					nano.open(
+						.songs(NanoState.music(in: vm)))
 				}.accessibilityIdentifier("nano.songs")
-				ForEach(MusicCategory.allCases, id: \.self) {
-					category in
-					NanoRow(
-						title: category.rawValue,
-						value:
-							"\(vm.groups(category).count)"
-					) {
-						nano.open(.groups(category))
-					}
-				}
+				category(.genres, "guitars.fill")
+				category(.composers, "music.quarternote.3")
+				category(.books, "book.fill")
+				category(.podcasts, "mic.fill")
 			}
 		}
+	}
+	private func category(_ item: MusicCategory, _ icon: String)
+		-> some View
+	{
+		NanoRow(
+			title: item == .artists ? "表演者" : item.rawValue,
+			icon: icon
+		) {
+			nano.open(.groups(item))
+		}.accessibilityIdentifier(
+			"nano.category.\(String(describing: item))")
 	}
 }
 
@@ -119,6 +288,7 @@ struct NanoGroups: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@EnvironmentObject private var nano: NanoState
 	let category: MusicCategory
+
 	var body: some View {
 		let lists = vm.groups(category)
 		if lists.isEmpty {
@@ -126,20 +296,36 @@ struct NanoGroups: View {
 		} else {
 			ScrollView {
 				LazyVStack(spacing: 0) {
+					Color.clear.frame(height: 0).id(
+						"nano.top")
 					ForEach(lists) { group in
-						NanoRow(
-							title: group.name,
-							value:
-								"\(group.indices.count)"
-						) {
-							nano.open(.songs(group))
-						}.accessibilityIdentifier(
-							"nano.group.\(group.name)"
-						)
+						item(group)
 					}
 				}
 			}
 		}
+	}
+
+	private func item(_ group: TrackGroup) -> some View
+	{
+		let first = group.indices.first.flatMap {
+			vm.songs.indices.contains($0) ? vm.songs[$0] : nil
+		}
+		let art =
+			category == .albums || category == .podcasts
+			|| category == .books
+		let count =
+			category == .podcasts
+			? "\(group.indices.count) 个节目"
+			: "\(group.indices.count) 首"
+		return NanoRow(
+			title: group.name,
+			subtitle: category == .albums ? first?.artist : count,
+			icon: category == .playlists ? "music.note.list" : nil,
+			song: art ? first : nil
+		) {
+			nano.open(.songs(group))
+		}.accessibilityIdentifier("nano.group.\(group.name)")
 	}
 }
 
@@ -147,6 +333,10 @@ struct NanoTracks: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@EnvironmentObject private var nano: NanoState
 	let group: TrackGroup
+	var inspecting = false
+	@State private var letters: [NanoSection] = []
+	@GestureState private var index: Int?
+
 	var body: some View {
 		if group.indices.isEmpty {
 			NanoEmpty()
@@ -154,418 +344,174 @@ struct NanoTracks: View {
 			VStack(spacing: 0) {
 				if let error = vm.playbackError {
 					Text(error).font(.caption)
-						.foregroundStyle(.orange)
+						.foregroundStyle(.red)
 						.lineLimit(2).padding(5)
 				}
 				ScrollViewReader { proxy in
 					ScrollView {
 						LazyVStack(spacing: 0) {
+							Color.clear.frame(
+								height: 0
+							).id("nano.top")
+							if group.id
+								== "nano.songs" {
+								shuffle
+							}
 							ForEach(
 								group.indices
 									.indices,
 								id: \.self
 							) { position in
-								let index =
-									group
-									.indices[
-										position
-									]
-								if vm.songs
-									.indices
-									.contains(
-										index
-									) {
-									let song =
-										vm
-										.songs[
-											index
-										]
-									NanoRow(
-										title:
-											song
-											.name,
-										subtitle:
-											song
-											.artist,
-										song:
-											song,
-										value:
-											vm
-											.current_song_index
-											== index
-											&& vm
-												.is_playing
-											? "▶"
-											: nil
-									) {
-										nano
-											.musicRow =
-											position
-										if vm
-											.play(
-												group,
-												position:
-													position
-											) {
-											nano
-												.open(
-													.app(
-														.playing
-													)
-												)
-										}
-									}
+								row(position)
 									.id(
 										position
 									)
-									.accessibilityIdentifier(
-										"nano.track.\(position)"
-									)
-								}
 							}
 						}
 					}
-					.onAppear {
-						if let row = nano.musicRow {
-							proxy.scrollTo(
-								row,
-								anchor: .center)
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-struct NanoPlaying: View {
-	@EnvironmentObject private var vm: MusicPlayerViewModel
-	var body: some View {
-		if vm.preparing {
-			ProgressView("准备播放…")
-		} else if let song = vm.current_song {
-			VStack(spacing: 6) {
-				HStack(spacing: 13) {
-					TrackArtwork(song: song, size: 76)
-						.clipShape(
-							RoundedRectangle(
-								cornerRadius: 5)
-						)
-					VStack(alignment: .leading, spacing: 3)
-					{
-						MarqueeText(text: song.name).id(
-							song.id
-						)
-						.accessibilityElement(
-							children: .ignore
-						).accessibilityLabel(song.name)
-						.accessibilityIdentifier(
-							"nano.track.title")
-						Text(song.artist).font(
-							.system(size: 13))
-						Text(song.album).font(
-							.system(size: 12)
-						).foregroundStyle(.secondary)
-					}.lineLimit(1)
-				}
-				.frame(height: 83)
-				if let error = vm.playbackError {
-					Text(error).font(.caption).lineLimit(1)
-						.foregroundStyle(.orange)
-				}
-				HStack(spacing: 5) {
-					Text(playbackTime(vm.current_time))
-						.accessibilityIdentifier(
-							"nano.elapsed")
-					Slider(
-						value: Binding(
-							get: {
-								vm.current_time
-							},
-							set: { vm.seek(to: $0) }
-						),
-						in: 0 ... max(0.01, vm.duration)
+					.scrollIndicators(
+						letters.isEmpty
+							? .automatic : .hidden
 					)
-					.accessibilityLabel("播放进度")
-					Text(playbackTime(vm.duration))
-				}.font(.system(size: 10).monospacedDigit())
-				HStack(spacing: 18) {
-					control(
-						"backward.end.fill", "上一首",
-						vm.previous_song)
-					control(
-						vm.is_playing
-							? "pause.fill"
-							: "play.fill",
-						vm.is_playing ? "暂停" : "播放",
-						vm.play_pause)
-					control(
-						"forward.end.fill", "下一首",
-						vm.next_song)
-				}
-				if vm.source == .appleMusic {
-					SystemMusicVolume()
-				} else {
-					HStack {
-						Image(
-							systemName:
-								"speaker.fill")
-						Slider(
-							value: Binding(
-								get: {
-									vm
-										.current_volume
-								},
-								set: {
-									vm
-										.setVolume(
-											$0
-										)
-								}),
-							in: 0 ... vm.volumeLimit
-						)
-						.accessibilityLabel("音量")
-						Image(
-							systemName:
-								"speaker.wave.3.fill"
-						)
-					}.font(.caption)
-				}
-			}.padding(.horizontal, 15)
-		} else {
-			NanoEmpty()
-		}
-	}
-
-	private func control(
-		_ icon: String, _ label: String, _ action: @escaping () -> Void
-	) -> some View
-	{
-		Button(action: action) {
-			Image(systemName: icon).font(
-				.system(size: 23, weight: .medium)
-			)
-			.frame(width: 51, height: 46)
-			.background(.white.opacity(0.09), in: Circle())
-		}.buttonStyle(.plain).accessibilityLabel(label)
-			.accessibilityIdentifier("nano." + icon)
-	}
-}
-
-struct NanoGenius: View {
-	@EnvironmentObject private var vm: MusicPlayerViewModel
-	@EnvironmentObject private var nano: NanoState
-	var body: some View {
-		let groups = vm.groups(nano.geniusCategory).filter { group in
-			group.indices.contains {
-				vm.songs.indices.contains($0)
-					&& vm.songs[$0].canMix
-			}
-		}
-		VStack(spacing: 5) {
-			Text("模拟混曲 · 当前曲库").font(.caption).foregroundStyle(
-				.secondary)
-			Picker("分组", selection: $nano.geniusCategory) {
-				ForEach(
-					[
-						MusicCategory.artists, .albums,
-						.genres
-					], id: \.self
-				) { choice in
-					Text(choice.rawValue).tag(choice)
-				}
-			}.pickerStyle(.segmented).padding(.horizontal, 8)
-			if let error = vm.playbackError {
-				Text(error).font(.caption).lineLimit(2)
-					.foregroundStyle(.orange)
-			}
-			if groups.isEmpty {
-				NanoEmpty(message: "没有可混曲的歌曲")
-			} else {
-				ScrollView {
-					LazyVStack(spacing: 0) {
-						ForEach(groups) { group in
-							NanoRow(
-								title: group
-									.name,
-								icon: "shuffle"
-							) {
-								nano.mix(
-									group,
-									player:
-										vm
+					.overlay(alignment: .trailing) {
+						if !letters.isEmpty {
+							alphabet(proxy)
+						}
+					}
+					.overlay(alignment: .leading) {
+						if let index,
+							letters.indices
+								.contains(index) {
+							Text(
+								letters[index]
+									.label
+							).font(
+								.system(
+									size:
+										78,
+									weight:
+										.bold
 								)
-							}
-							.accessibilityIdentifier(
-								"nano.mix.\(group.name)"
 							)
+							.foregroundStyle(.white)
+							.frame(
+								width: 120,
+								height: 120
+							)
+							.background(
+								.black.opacity(
+									0.42),
+								in:
+									RoundedRectangle(
+										cornerRadius:
+											16
+									)
+							)
+							.padding(.leading, 12)
+							.allowsHitTesting(false)
 						}
 					}
 				}
 			}
-		}.padding(.top, 6)
-	}
-}
-
-struct NanoSettings: View {
-	@EnvironmentObject private var vm: MusicPlayerViewModel
-	@EnvironmentObject private var settings: AppPreferences
-	var body: some View {
-		ScrollView {
-			VStack(spacing: 0) {
-				NanoRow(
-					title: "随机播放",
-					value: vm.shuffleEnabled ? "开启" : "关闭"
-				) { vm.shuffleEnabled.toggle() }
-				.accessibilityIdentifier(
-					"nano.settings.shuffle"
-				)
-				.accessibilityValue(
-					vm.shuffleEnabled ? "开启" : "关闭")
-				NanoRow(
-					title: "重复",
-					value: vm.repeatMode.rawValue
-				) { vm.repeatMode = vm.repeatMode.next }
-				NanoRow(
-					title: "提示音",
-					value: settings.sounds ? "开启" : "关闭"
-				) { settings.sounds.toggle() }
-				NanoRow(
-					title: "触感",
-					value: settings.haptics ? "开启" : "关闭"
-				) { settings.haptics.toggle() }
-				NanoRow(
-					title: "机身颜色",
-					value: settings.finish.rawValue
-				) {
-					let finishes = ShellFinish.allCases
-					settings.finish =
-						finishes[
-							((finishes.firstIndex(
-								of: settings
-									.finish)
-								?? 0) + 1)
-								% finishes.count
-						]
-				}
-				.accessibilityIdentifier("nano.settings.finish")
-				.accessibilityValue(settings.finish.rawValue)
-				Text("iPod Nano · \(vm.source.rawValue)")
-					.font(.caption).foregroundStyle(
-						.secondary
-					).padding(10)
-			}
-		}
-	}
-}
-
-struct NanoPhotos: View {
-	@EnvironmentObject private var vm: MusicPlayerViewModel
-	@EnvironmentObject private var nano: NanoState
-	var body: some View {
-		if vm.pictures.isEmpty && vm.loadingPhotos {
-			ProgressView()
-		} else if vm.pictures.isEmpty {
-			NanoEmpty(
-				message: vm.photoAccess == .denied
-					? "照片访问已拒绝" : "暂无照片", icon: "photo",
-				isMedia: true)
-		} else {
-			ScrollViewReader { proxy in
-				ScrollView {
-					LazyVGrid(
-						columns: Array(
-							repeating: GridItem(
-								.fixed(69),
-								spacing: 3),
-							count: 4), spacing: 3
-					) {
-						ForEach(
-							vm.pictures.indices,
-							id: \.self
-						) { index in
-							Button {
-								nano.showPhoto(
-									index,
-									count:
-										vm
-										.pictures
-										.count
-								)
-							} label: {
-								MediaThumbnail(
-									resource:
-										vm
-										.pictures[
-											index
-										]
-								)
-								.frame(
-									width:
-										69,
-									height:
-										69
-								)
-								.overlay(
-									Rectangle()
-										.strokeBorder(
-											index
-												== nano
-												.photo
-												? Color
-													.cyan
-												: .clear,
-											lineWidth:
-												2
-										)
-								)
-							}
-							.buttonStyle(.plain)
-							.id(index)
-							.accessibilityAddTraits(
-								index
-									== nano
-									.photo
-									? .isSelected
-									: []
-							)
-							.accessibilityIdentifier(
-								"nano.photo.\(index)"
-							)
-						}
-					}.padding(.top, 3)
-				}
-				.onAppear {
-					proxy.scrollTo(
-						nano.photo, anchor: .center)
+			.task(id: group.id) {
+				if group.id == "nano.songs"
+					&& group.indices.count >= 5 {
+					letters = NanoSection.index(
+						group, in: vm.songs)
 				}
 			}
 		}
 	}
-}
 
-struct NanoPhotoViewer: View {
-	@EnvironmentObject private var vm: MusicPlayerViewModel
-	@EnvironmentObject private var nano: NanoState
-	var body: some View {
-		TabView(selection: $nano.photo) {
-			ForEach(vm.pictures.indices, id: \.self) { index in
-				MediaThumbnail(
-					resource: vm.pictures[index],
-					fullSize: true
-				).tag(index)
+	private var shuffle: some View {
+		Button {
+			let playable = group.indices.indices.filter {
+				position in
+				let i = group.indices[position]
+				return vm.songs.indices.contains(i)
+					&& vm.songs[i].canMix
 			}
-		}
-		.tabViewStyle(.page(indexDisplayMode: .never))
-		.accessibilityIdentifier("nano.viewer")
-		.overlay(alignment: .bottom) {
-			Text("\(nano.photo + 1) / \(vm.pictures.count)").font(
-				.caption
+			guard let initial = playable.randomElement() else {
+				return
+			}
+			let order = TrackGroup(
+				id: "nano.shuffle", name: group.name,
+				indices: playable.map { group.indices[$0] })
+			if vm.play(
+				order,
+				position: playable.firstIndex(of: initial) ?? 0) {
+				vm.shuffleEnabled = true
+				nano.open(.app(.playing))
+			}
+		} label: {
+			HStack {
+				Text("随机播放").font(
+					.system(size: 23, weight: .bold))
+				Image(systemName: "shuffle").foregroundStyle(
+					.secondary)
+				Spacer()
+			}
+			.padding(.leading, 12).frame(height: 69).contentShape(
+				Rectangle()
 			)
-			.padding(5).background(
-				.black.opacity(0.5), in: Capsule()
-			).padding(5)
-			.accessibilityIdentifier("nano.photo.position")
+			.overlay(alignment: .bottom) {
+				Color(white: 0.82).frame(height: 1)
+			}
+		}.buttonStyle(NanoSelection()).accessibilityIdentifier(
+			"nano.shuffleAll")
+	}
+
+	@ViewBuilder private func row(_ position: Int) -> some View
+	{
+		let i = group.indices[position]
+		if vm.songs.indices.contains(i) {
+			let song = vm.songs[i]
+			let playing =
+				vm.current_song_index == i && vm.hasSelection
+			NanoRow(
+				title: song.name, subtitle: song.artist,
+				track: true, speaker: playing,
+				inset: letters.isEmpty ? 10 : 26
+			) {
+				if vm.play(group, position: position) {
+					if inspecting {
+						nano.back()
+					} else {
+						nano.open(.app(.playing))
+					}
+				}
+			}
+			.accessibilityIdentifier("nano.track.\(position)")
+			.accessibilityAddTraits(playing ? .isSelected : [])
 		}
+	}
+
+	private func alphabet(_ proxy: ScrollViewProxy) -> some View
+	{
+		GeometryReader { geometry in
+		  VStack(spacing: 2) {
+		    ForEach(0..<17, id: \.self) { i in
+		      if i > 0 { Spacer(minLength: 0) }
+		      let side: CGFloat = i.isMultiple(of: 4) ? 5 : 3
+		      Circle().frame(width: side, height: side)
+		    }
+		  }
+		  .padding(.vertical, 7)
+		  .foregroundStyle(.gray).frame(width: 26)
+		  .contentShape(Rectangle())
+		  .gesture(
+		    DragGesture(minimumDistance: 0).updating($index) { value, state, _ in
+		      let ratio = value.location.y / max(1, geometry.size.height)
+		      state = NanoSection.position(at: ratio, count: letters.count)
+		    }
+		  )
+		  .onChange(of: index) { _, selection in
+		    if let selection, letters.indices.contains(selection) {
+		      proxy.scrollTo(letters[selection].row, anchor: .top)
+		    }
+		  }
+		}
+		.frame(width: 26).accessibilityLabel("歌曲索引")
+		.accessibilityIdentifier("nano.index")
 	}
 }

@@ -3,12 +3,65 @@ import Combine
 import CoreMotion
 import Foundation
 
+/// The simulator loops local static. Track the position in that loop without recording audio.
+struct RadioTimeline {
+	static let limit: TimeInterval = 15 * 60
+	let start: Date
+	private(set) var pausedAt: Date?
+	private var lag: TimeInterval = 0
+
+	init(start: Date)
+	{
+		self.start = start
+	}
+
+	func window(at date: Date) -> ClosedRange<TimeInterval>
+	{
+		let elapsed = max(0, date.timeIntervalSince(start))
+		return max(0, elapsed - Self.limit) ... elapsed
+	}
+
+	func position(at date: Date) -> TimeInterval
+	{
+		let range = window(at: date)
+		let delay =
+			lag
+			+ (pausedAt.map { max(0, date.timeIntervalSince($0)) }
+				?? 0)
+		return max(range.lowerBound, range.upperBound - delay)
+	}
+
+	mutating func seek(_ seconds: TimeInterval, at date: Date)
+	{
+		let range = window(at: date)
+		lag =
+			range.upperBound
+			- min(range.upperBound, max(range.lowerBound, seconds))
+		if pausedAt != nil {
+			pausedAt = date
+		}
+	}
+
+	mutating func pause(at date: Date)
+	{
+		if pausedAt == nil {
+			pausedAt = date
+		}
+	}
+	mutating func resume(at date: Date)
+	{
+		lag = window(at: date).upperBound - position(at: date)
+		pausedAt = nil
+	}
+}
+
 @MainActor
 final class RadioTuner: ObservableObject {
 	static let band = 875 ... 1080
 	@Published private(set) var frequency: Int
 	@Published private(set) var favorites: [Int]
 	@Published private(set) var playing = false
+	@Published private(set) var timeline: RadioTimeline?
 	@Published private(set) var error: String?
 	private var noise: AVAudioPlayer?
 	private let defaults: UserDefaults?
@@ -26,7 +79,19 @@ final class RadioTuner: ObservableObject {
 
 	func tune(_ value: Int)
 	{
-		frequency = value.clamped(to: Self.band)
+		let next = value.clamped(to: Self.band)
+		guard next != frequency else {
+			return
+		}
+		frequency = next
+		if noise != nil {
+			let now = Date()
+			timeline = RadioTimeline(start: now)
+			if !playing {
+				timeline?.pause(at: now)
+			}
+			noise?.currentTime = 0
+		}
 		defaults?.set(frequency, forKey: "radio.frequency")
 		noise?.rate = noiseRate
 	}
@@ -46,7 +111,7 @@ final class RadioTuner: ObservableObject {
 
 	func toggle(player: MusicPlayerViewModel)
 	{
-		if playing {
+		if timeline != nil {
 			stop()
 			return
 		}
@@ -62,10 +127,55 @@ final class RadioTuner: ObservableObject {
 				throw CocoaError(.fileReadCorruptFile)
 			}
 			noise = sound
+			timeline = RadioTimeline(start: .now)
 			playing = true
 		} catch {
 			self.error = "模拟音频无法播放"
 		}
+	}
+
+	func togglePause(player: MusicPlayerViewModel, at date: Date = .now)
+	{
+		guard let noise, var clock = timeline else {
+			toggle(player: player)
+			return
+		}
+		if playing {
+			noise.pause()
+			clock.pause(at: date)
+			playing = false
+		} else {
+			clock.resume(at: date)
+			alignLoop(clock, at: date)
+			player.pause()
+			guard noise.play() else {
+				stop()
+				error = "模拟音频无法播放"
+				return
+			}
+			playing = true
+		}
+		timeline = clock
+	}
+
+	func seek(_ seconds: TimeInterval, at date: Date = .now)
+	{
+		guard var clock = timeline else {
+			return
+		}
+		clock.seek(seconds, at: date)
+		timeline = clock
+		alignLoop(clock, at: date)
+	}
+
+	private func alignLoop(_ clock: RadioTimeline, at date: Date)
+	{
+		guard let noise, noise.duration > 0 else {
+			return
+		}
+		let time = clock.position(at: date) * Double(noiseRate)
+		noise.currentTime = time.truncatingRemainder(
+			dividingBy: noise.duration)
 	}
 
 	func updateVolume(_ volume: Float)
@@ -77,6 +187,7 @@ final class RadioTuner: ObservableObject {
 	{
 		noise?.stop()
 		noise = nil
+		timeline = nil
 		playing = false
 	}
 

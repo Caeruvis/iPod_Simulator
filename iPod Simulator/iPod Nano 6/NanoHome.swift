@@ -3,80 +3,175 @@ import SwiftUI
 struct NanoHome: View {
 	@EnvironmentObject private var nano: NanoState
 	@EnvironmentObject private var settings: AppPreferences
+	@Environment(\.nanoDrag) private var slide
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@GestureState private var placement: (app: NanoApp, point: CGPoint)?
+
+	private var small: Bool { nano.smallIcons }
+	private var width: CGFloat { small ? 92 : 152 }
 
 	var body: some View {
-		VStack(spacing: 0) {
-			TabView(selection: $nano.page) {
-				ForEach(NanoState.pages.indices, id: \.self) {
-					page in
-					LazyVGrid(
-						columns: [
-							.init(.fixed(124)),
-							.init(.fixed(124))
-						], spacing: 8
-					) {
-						ForEach(NanoState.pages[page]) {
-							app in
-							shortcut(app)
-						}
-					}
-					.frame(
-						maxHeight: .infinity,
-						alignment: .top
-					)
-					.padding(.top, 6)
-					.tag(page)
+		ZStack {
+			ForEach(nano.icons) { app in
+				if let index = nano.icons.firstIndex(of: app) {
+					shortcut(app, index)
 				}
 			}
-			.tabViewStyle(.page(indexDisplayMode: .never))
-			.accessibilityIdentifier("nano.pages")
-
-			HStack(spacing: 9) {
-				ForEach(NanoState.pages.indices, id: \.self) {
-					page in
-					Circle().fill(
-						.white.opacity(
-							page == nano.page
-								? 1 : 0.46)
-					)
-					.frame(width: 7, height: 7)
-				}
+			if small {
+				NanoDots(
+					count: nano.pageCount,
+					selected: nano.page, home: true
+				)
+				.position(x: 144, y: 278)
+				.allowsHitTesting(false)
 			}
-			.shadow(color: .black.opacity(0.5), radius: 1, y: 1)
-			.frame(height: 21)
-			.accessibilityElement(children: .ignore)
-			.accessibilityLabel(
-				"第 \(nano.page + 1) 页，共 \(NanoState.pages.count) 页"
-			)
-			.accessibilityIdentifier("nano.page")
+		}
+		.frame(width: 288, height: 288)
+		.coordinateSpace(name: "nano.homeScreen")
+		.clipped()
+		.contentShape(Rectangle())
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("nano.pages")
+		.accessibilityScrollAction { edge in
+			let step = edge == .trailing ? 1 : -1
+			nano.selectPanel(
+				nano.page + step, photoCount: 0, lyrics: false)
 		}
 	}
 
-	private func shortcut(_ app: NanoApp) -> some View
+	private func center(_ index: Int) -> CGPoint
 	{
-		Button {
-			settings.impact()
-			nano.open(.app(app))
-		} label: {
-			VStack(spacing: 4) {
-				NanoIcon(app: app)
-				Text(app.rawValue)
-					.font(
-						.system(
-							size: 15,
-							weight: .semibold)
-					)
-					.lineLimit(1)
-					.shadow(
-						color: .black.opacity(0.9),
-						radius: 1.6, y: 1)
-			}
-			.frame(width: 118, height: 106)
-			.contentShape(Rectangle())
+		let relative =
+			CGFloat(index / nano.perPage - nano.page)
+			* nano.pageWidth
+		let x: CGFloat =
+			small ? (index.isMultiple(of: 2) ? 75 : 213) : 144
+		let y: CGFloat = small ? (index % 4 < 2 ? 80 : 204) : 137
+		return CGPoint(x: x + relative + slide, y: y)
+	}
+
+	private func shortcut(_ app: NanoApp, _ index: Int) -> some View
+	{
+		let selected = index / nano.perPage == nano.page
+		let moving = placement?.app == app
+		let point = (moving ? placement?.point : nil) ?? center(index)
+		let wiggle = nano.editing && !reduceMotion && !moving
+		return TimelineView(
+			.animation(minimumInterval: 1 / 30, paused: !wiggle)
+		) { tick in
+			let time = tick.date.timeIntervalSinceReferenceDate
+			NanoIcon(app: app)
+				.scaleEffect(width / 80)
+				.frame(width: width, height: width)
+				.rotationEffect(
+					.degrees(
+						wiggle
+							? 2.4
+								* sin(
+									time
+										* 34
+										+ Double(
+											index
+										)
+								) : 0))
 		}
-		.buttonStyle(.plain)
+		.overlay(alignment: .bottom) {
+			Text(app.rawValue)
+				.font(
+					.system(
+						size: small ? 17 : 25,
+						weight: .bold)
+				)
+				.foregroundStyle(.white)
+				.lineLimit(1).minimumScaleFactor(0.7)
+				.frame(
+					width: small ? 135 : 203,
+					height: small ? 24 : 34
+				)
+				.shadow(
+					color: .black.opacity(0.92),
+					radius: 1.3, y: 1.6
+				)
+				.offset(y: small ? 25 : 46)
+				.opacity(small || selected ? 1 : 0)
+		}
+		.scaleEffect(moving ? 1.08 : 1)
+		.opacity(moving ? 0.82 : 1)
+		.frame(width: small ? 133 : 205, height: small ? 121 : 227)
+		.contentShape(Rectangle())
+		.gesture(holdOrOpen(app, index))
+		.gesture(reorder(app), isEnabled: nano.editing)
+		.accessibilityElement(children: .ignore)
+		.accessibilityAddTraits(.isButton)
 		.accessibilityLabel(app.rawValue)
-		.accessibilityIdentifier("nano.app.\(String(describing: app))")
+		.accessibilityIdentifier(
+			"nano.app.\(String(describing: app))",
+			isEnabled: selected && nano.current == nil
+		)
+		.accessibilityAction { open(app, index) }
+		.accessibilityHidden(true, isEnabled: !selected)
+		.position(point)
+		.zIndex(moving ? 1 : 0)
+	}
+
+	private func holdOrOpen(_ app: NanoApp, _ index: Int) -> some Gesture
+	{
+		LongPressGesture(minimumDuration: 0.62, maximumDistance: 11)
+			.exclusively(before: TapGesture())
+			.onEnded { result in
+				switch result {
+				case .first:
+					settings.impact()
+					nano.toggleEditing()
+				case .second:
+					open(app, index)
+				}
+			}
+	}
+
+	private func open(_ app: NanoApp, _ index: Int)
+	{
+		guard !nano.editing else {
+			return
+		}
+		if index / nano.perPage != nano.page {
+			withAnimation(
+				reduceMotion ? nil : .easeOut(duration: 0.2)
+			) {
+				nano.page = index / nano.perPage
+			}
+			return
+		}
+		settings.impact()
+		nano.open(.app(app))
+	}
+
+	private func reorder(_ app: NanoApp) -> some Gesture
+	{
+		DragGesture(
+			minimumDistance: 6,
+			coordinateSpace: .named("nano.homeScreen")
+		)
+		.updating($placement) { event, value, _ in
+			value = (app, event.location)
+		}
+		.onEnded { event in
+			let p = event.location
+			let margin: CGFloat = small ? 20 : 91
+			let delta =
+				p.x < margin ? -1 : (p.x > 288 - margin ? 1 : 0)
+			let page = min(
+				nano.pageCount - 1, max(0, nano.page + delta))
+			let cell = (p.y > 146 ? 2 : 0) + (p.x > 144 ? 1 : 0)
+			withAnimation(
+				reduceMotion ? nil : .easeOut(duration: 0.19)
+			) {
+				nano.moveIcon(
+					app,
+					to: page * nano.perPage
+						+ (small ? cell : 0))
+			}
+		}
 	}
 }
 
@@ -112,13 +207,38 @@ struct NanoWallpaper: View {
 	var body: some View {
 		LinearGradient(
 			colors: [
-				Color(red: 0.31, green: 0.57, blue: 0.66),
-				Color(red: 0.61, green: 0.70, blue: 0.73),
-				Color(red: 0.43, green: 0.48, blue: 0.51)
+				Color(red: 0.30, green: 0.59, blue: 0.66),
+				Color(red: 0.59, green: 0.71, blue: 0.74),
+				Color(red: 0.73, green: 0.75, blue: 0.76),
+				Color(red: 0.71, green: 0.73, blue: 0.75),
+				Color(red: 0.69, green: 0.71, blue: 0.72)
 			], startPoint: .top, endPoint: .bottom
 		)
 		.overlay {
 			Canvas { context, _ in
+				// Fine condensation is concentrated along the blue top of the glass.
+				for i in 0 ..< 160 {
+					let x = CGFloat(
+						(i * 71 + i * i * 5) % 293)
+					let y = CGFloat(
+						(i * 137 + i * i * 3) % 269)
+					let point = CGRect(
+						x: x, y: y * y / 270,
+						width: 1.6, height: 1.8)
+					context.fill(
+						Path(ellipseIn: point),
+						with: .color(
+							.black.opacity(0.36)))
+					context.fill(
+						Path(
+							ellipseIn:
+								point.offsetBy(
+									dx:
+										0.35,
+									dy: 1)),
+						with: .color(
+							.white.opacity(0.74)))
+				}
 				for (x, y, r) in Self.drops {
 					let bubble = Path(
 						ellipseIn: CGRect(
@@ -126,8 +246,8 @@ struct NanoWallpaper: View {
 							width: 2 * r,
 							height: 2 * r))
 					let shade = Gradient(colors: [
-						.white.opacity(0.60), .clear,
-						.black.opacity(0.31)
+						.white.opacity(0.96), .clear,
+						.black.opacity(0.53)
 					])
 					context.fill(
 						bubble,
@@ -141,7 +261,7 @@ struct NanoWallpaper: View {
 					context.stroke(
 						bubble,
 						with: .color(
-							.black.opacity(0.18)),
+							.black.opacity(0.28)),
 						lineWidth: 0.55)
 					let glint = CGRect(
 						x: x - 0.56 * r,
@@ -152,7 +272,7 @@ struct NanoWallpaper: View {
 					context.fill(
 						Path(ellipseIn: glint),
 						with: .color(
-							.white.opacity(0.82)))
+							.white.opacity(0.91)))
 				}
 			}
 		}

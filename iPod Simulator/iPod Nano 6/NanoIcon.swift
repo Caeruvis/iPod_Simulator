@@ -4,14 +4,13 @@ import SwiftUI
 struct NanoIcon: View {
 	let app: NanoApp
 	private static let tile = RoundedRectangle(
-		cornerRadius: 16, style: .continuous)
+		cornerRadius: 15, style: .circular)
 
 	var body: some View {
 		ZStack {
 			LinearGradient(
 				colors: palette, startPoint: .top,
 				endPoint: .bottom)
-			illustration
 			Ellipse()
 				.fill(
 					LinearGradient(
@@ -23,6 +22,7 @@ struct NanoIcon: View {
 						endPoint: .bottom)
 				)
 				.frame(width: 139, height: 69).offset(y: -32)
+			illustration
 		}
 		.frame(width: 80, height: 80)
 		.clipShape(Self.tile)
@@ -53,16 +53,17 @@ struct NanoIcon: View {
 						], startPoint: .top,
 						endPoint: .bottom)
 				)
-				.frame(width: 48, height: 54)
+				.frame(width: 40, height: 54)
 				.shadow(
 					color: .yellow.opacity(0.75),
 					radius: 0.6, y: 1)
 		case .playing:
 			HStack(spacing: 2) {
-				Image(systemName: "backward.end.fill")
+				NanoSkipGlyph().frame(width: 16, height: 13)
+					.scaleEffect(x: -1, y: 1)
 				Image(systemName: "play.fill").font(
 					.system(size: 26))
-				Image(systemName: "forward.end.fill")
+				NanoSkipGlyph().frame(width: 16, height: 13)
 			}
 			.font(.system(size: 16, weight: .bold))
 			.foregroundStyle(.black.opacity(0.88))
@@ -74,7 +75,15 @@ struct NanoIcon: View {
 		case .photos:
 			sunflower
 		case .radio:
-			dial
+			dial.frame(width: 80, height: 80).overlay(
+				Self.tile.strokeBorder(
+					LinearGradient(
+						colors: [
+							.white, .gray, .white,
+							.gray
+						], startPoint: .topLeading,
+						endPoint: .bottomTrailing),
+					lineWidth: 3.4))
 		case .settings:
 			symbol("gearshape.fill", ink: Color(white: 0.21))
 		case .fitness:
@@ -82,11 +91,23 @@ struct NanoIcon: View {
 		case .genius:
 			symbol("atom")
 		case .podcasts:
-			symbol(
-				"dot.radiowaves.left.and.right",
-				ink: Color(red: 0.22, green: 0.02, blue: 0.36))
+			ZStack {
+				let ink = Color(
+					red: 0.22, green: 0.06, blue: 0.42)
+				ForEach([23.0, 41, 61], id: \.self) { size in
+					Circle().stroke(
+						ink.opacity(0.8), lineWidth: 2.8
+					)
+					.frame(width: size, height: size)
+					.offset(y: -6)
+				}
+				Capsule().fill(ink).frame(width: 14, height: 31)
+					.offset(y: 16)
+				Circle().fill(ink).frame(width: 14, height: 14)
+					.offset(y: -6)
+			}
 		case .memos:
-			symbol("mic.fill")
+			symbol("mic.fill", ink: .white)
 		}
 	}
 
@@ -173,20 +194,21 @@ struct NanoIcon: View {
 
 	private var dial: some View {
 		ZStack {
-			HStack(spacing: 4) {
-				ForEach(0 ..< 15, id: \.self) { index in
-					Rectangle().fill(
-						index.isMultiple(of: 5)
-							? .white : .gray
-					)
-					.frame(
-						width: 1,
-						height: index.isMultiple(of: 5)
-							? 32 : 15)
+			HStack(spacing: 12) {
+				ForEach(0 ..< 5, id: \.self) { index in
+					Rectangle().fill(.white).frame(
+						width: 1.5,
+						height: index.isMultiple(of: 2)
+							? 30 : 15)
 				}
 			}
-			Rectangle().fill(.red).frame(width: 2, height: 68)
-				.shadow(color: .red, radius: 2).offset(x: 9)
+			Rectangle().fill(
+				LinearGradient(
+					colors: [.red, .orange, .red],
+					startPoint: .leading,
+					endPoint: .trailing)
+			).frame(width: 4, height: 73).shadow(
+				color: .red, radius: 3)
 		}
 	}
 
@@ -194,8 +216,9 @@ struct NanoIcon: View {
 		switch app {
 		case .music:
 			[
-				.orange, Color(red: 1, green: 0.42, blue: 0.01),
-				.yellow
+				Color(red: 1, green: 0.66, blue: 0.16),
+				Color(red: 0.99, green: 0.47, blue: 0),
+				Color(red: 1, green: 0.73, blue: 0)
 			]
 		case .playing:
 			[.white, Color(white: 0.68), Color(white: 0.33)]
@@ -223,7 +246,7 @@ struct NanoIcon: View {
 	}
 }
 
-private struct PairedNotes: Shape {
+struct PairedNotes: Shape {
 	func path(in rect: CGRect) -> Path
 	{
 		var path = Path()

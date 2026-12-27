@@ -39,9 +39,13 @@ struct NanoMemos: View {
 							"record.circle.fill")
 				}
 			}
-			.frame(height: 44).disabled(memos.asking).buttonStyle(
-				.bordered
-			).tint(.red)
+			.frame(width: 245, height: 56).disabled(memos.asking)
+			.buttonStyle(
+				NanoGlassButton(
+					tint: Color(
+						red: 0.68, green: 0.06,
+						blue: 0.035))
+			)
 			.accessibilityIdentifier("nano.record")
 			if let error = memos.error {
 				Text(error).font(.caption).foregroundStyle(
@@ -118,7 +122,10 @@ struct NanoMemos: View {
 				}.disabled(memos.recording || memos.asking)
 			}
 		}
-		.padding(.horizontal, 12).padding(.top, 7)
+		.padding(.horizontal, 12).padding(.top, 3)
+		.background(alignment: .top) {
+			NanoSilverBar().frame(height: 62)
+		}
 		.alert(
 			"删除这条录音？",
 			isPresented: Binding(

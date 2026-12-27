@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import MediaPlayer
 import MusicKit
+import Photos
 import UIKit
 
 @MainActor
@@ -18,6 +19,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 			albumArtworkIndices = albums.compactMap(\.artworkIndex)
 			artists = Array(Set(songs.map(\.artist))).sorted()
 			allTracks = .all(songs)
+			classicTracks = .byTitle(songs)
 			artworkIndices = songs.indices.filter {
 				songs[$0].hasArtwork
 			}
@@ -30,8 +32,16 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	@Published private(set) var albums: [AlbumGroup] = []
 	@Published private(set) var artists: [String] = []
 	@Published private(set) var playlists: [TrackGroup] = []
-	@Published private(set) var pictures: [URL] = []
-	@Published private(set) var videos: [URL] = []
+	@Published private(set) var pictures: [MediaResource] = []
+	@Published private(set) var videos: [MediaResource] = []
+	@Published private(set) var photoAccess: PHAuthorizationStatus
+	@Published private(set) var loadingPhotos = false
+	private let photos: PhotoSource
+	private var photoTask: Task<Void, Never>?
+	private var openedPhotos = false
+	private var localImages: [MediaResource] = []
+	private var localVideos: [MediaResource] = []
+	private var systemAssets = PhotoIndex()
 	@Published private(set) var source: LibrarySource = .local
 	@Published private(set) var libraryState: LibraryState = .empty
 	@Published private(set) var libraryRevision = 0
@@ -51,13 +61,29 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	@Published private(set) var current_volume: Float = 0.8
 	@Published private(set) var volumeLimit: Float = 1
 	@Published private(set) var ratings: [String: Int] = [:]
-	@Published var shuffleEnabled = false {
+	@Published var shuffleSetting: ShuffleSetting = .off {
 		didSet {
-			if oldValue != shuffleEnabled {
-				queue.resetOrder()
+			guard oldValue != shuffleSetting else {
+				return
 			}
+			queue.resetOrder()
+			queue.albumOrder = nil
+			if shuffleSetting == .albums {
+				queue.arrangeAlbums(albums)
+			}
+			defaults?.set(
+				shuffleSetting.rawValue,
+				forKey: "play.shuffleMode")
 			defaults?.set(shuffleEnabled, forKey: "play.shuffle")
 			applyModes()
+		}
+	}
+	var shuffleEnabled: Bool {
+		get {
+			shuffleSetting != .off
+		}
+		set {
+			shuffleSetting = newValue ? .songs : .off
 		}
 	}
 	@Published var repeatMode: RepeatMode = .all {
@@ -72,6 +98,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	}
 
 	private(set) var allTracks: TrackGroup = .all([])
+	private(set) var classicTracks: TrackGroup = .all([])
 	private(set) var artworkIndices: [Int] = []
 	private(set) var albumArtworkIndices: [Int] = []
 	private(set) var player: AVAudioPlayer?
@@ -87,6 +114,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	private let defaults: UserDefaults?
 	private let media: LocalMedia
 	private let apple: PersonalMusic
+	let systemVolume: OutputVolume
 	private var remoteTargets: [(MPRemoteCommand, Any)] = []
 	private var interruptionObserver: NSObjectProtocol?
 
@@ -97,17 +125,28 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 
 	init(
 		load_library: Bool, defaults: UserDefaults? = nil,
-		media: LocalMedia = .current, service: PersonalMusic? = nil
+		media: LocalMedia = .current, service: PersonalMusic? = nil,
+		systemVolume: OutputVolume? = nil, photos: PhotoSource? = nil
 	)
 	{
 		let provider = service ?? AppleMusicService()
+		let photoProvider = photos ?? PhotosLibrary()
+		self.photos = photoProvider
+		self.photoAccess = photoProvider.status
 		self.apple = provider
+		self.systemVolume = systemVolume ?? DeviceOutputVolume()
 		self.authorization = provider.authorization
 		self.media = media
 		self.defaults = defaults
 		super.init()
+		provider.playbackChanged = { [weak self] in self?.syncMusic() }
 		if let defaults {
-			shuffleEnabled = defaults.bool(forKey: "play.shuffle")
+			shuffleSetting =
+				(defaults.object(forKey: "play.shuffleMode")
+				as? Int)
+				.flatMap(ShuffleSetting.init(rawValue:))
+				?? (defaults.bool(forKey: "play.shuffle")
+					? .songs : .off)
 			repeatMode =
 				RepeatMode(
 					rawValue: defaults.string(
@@ -141,6 +180,8 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 
 	isolated deinit
 	{
+		photoTask?.cancel()
+		photos.observe(nil)
 		accessTask?.cancel()
 		libraryTask?.cancel()
 		musicTask?.cancel()
@@ -158,6 +199,9 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	var current_song: Song? {
 		songs.indices.contains(current_song_index)
 			? songs[current_song_index] : nil
+	}
+	var playbackEntry: String? {
+		current_song.map { $0.id + "#\(queue.cursor)" }
 	}
 	var hasSelection: Bool { player != nil || musicPrepared || preparing }
 	var currentRating: Int { current_song.flatMap { ratings[$0.id] } ?? 0 }
@@ -337,8 +381,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		setSource(source)
 		playbackError = nil
 		if source == .local {
-			pictures = data.pictures
-			videos = data.videos
+			installFiles(data)
 			playlists =
 				savedLists.map { $0.resolve(songs) }
 				+ data.playlists
@@ -364,8 +407,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 			if skipped.count < urls.count {
 				if kind == .photo || kind == .video {
 					let data = try await media.load()
-					pictures = data.pictures
-					videos = data.videos
+					installFiles(data)
 				} else {
 					load(.local)
 					await waitForLibrary()
@@ -376,6 +418,110 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 			}
 		} catch {
 			notice = error.localizedDescription
+		}
+	}
+
+	private func installFiles(_ data: LibrarySnapshot)
+	{
+		localImages = data.pictures.map(MediaResource.file)
+		localVideos = data.videos.map(MediaResource.file)
+		publishMedia()
+	}
+
+	private func publishMedia()
+	{
+		let images = localImages + systemAssets.images
+		let movies = localVideos + systemAssets.videos
+		guard pictures != images || videos != movies else {
+			return
+		}
+		pictures = images
+		videos = movies
+	}
+
+	/// Called only on entering a media page or explicitly requesting access.
+	func openPhotos(forceRefresh: Bool = false)
+	{
+		guard !loadingPhotos else {
+			return
+		}
+		// Both browsers share the same live index. PhotoKit notifies us of edits.
+		if openedPhotos, !forceRefresh, photos.status == photoAccess,
+			photoAccess != .notDetermined {
+			return
+		}
+		openedPhotos = true
+		refreshPhotos(request: true)
+	}
+
+	func checkPhotoAccess()
+	{
+		let status = photos.status
+		guard openedPhotos else {
+			if photoAccess != status {
+				photoAccess = status
+			}
+			return
+		}
+		// A pending system prompt can itself cause a foreground transition.
+		// Revocation, however, takes effect even while an index read is running.
+		if status != photoAccess
+			&& !(loadingPhotos && photoAccess == .notDetermined
+				&& status.permitsReading) {
+			refreshPhotos()
+		} else if status == .limited && !loadingPhotos {
+			refreshPhotos()
+		}
+	}
+
+	func waitForPhotos() async
+	{
+		await photoTask?.value
+	}
+
+	private func refreshPhotos(request: Bool = false)
+	{
+		photoTask?.cancel()
+		let status = photos.status
+		if !status.permitsReading
+			|| (status == .limited && photoAccess == .authorized) {
+			photos.observe(nil)
+			systemAssets = PhotoIndex()
+			publishMedia()
+		}
+		photoAccess = status
+		guard
+			status.permitsReading
+				|| (request && status == .notDetermined)
+		else {
+			loadingPhotos = false
+			return
+		}
+		loadingPhotos = true
+		photoTask = Task { [weak self, photos] in
+			let allowed =
+				status == .notDetermined
+				? await photos.request() : status
+			guard !Task.isCancelled, let self else {
+				return
+			}
+			self.photoAccess = allowed
+			guard allowed.permitsReading else {
+				self.loadingPhotos = false
+				return
+			}
+			photos.observe { [weak self] in self?.refreshPhotos() }
+			let index = await photos.assets()
+			guard !Task.isCancelled else {
+				return
+			}
+			guard photos.status == allowed else {
+				self.refreshPhotos()
+				return
+			}
+			self.systemAssets = index
+			self.publishMedia()
+			self.loadingPhotos = false
 		}
 	}
 
@@ -449,9 +595,14 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	}
 
 	private func select(
-		_ next: PlaybackQueue, play: Bool, restart: Bool = false
+		_ candidateQueue: PlaybackQueue, play: Bool,
+		restart: Bool = false
 	) -> Bool
 	{
+		var next = candidateQueue
+		if shuffleSetting == .albums && next.albumOrder == nil {
+			next.arrangeAlbums(albums)
+		}
 		guard let index = next.index, songs.indices.contains(index)
 		else {
 			return false
@@ -846,7 +997,9 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		guard musicPrepared else {
 			return
 		}
-		apple.setModes(shuffle: shuffleEnabled, repeatMode: repeatMode)
+		apple.setModes(
+			shuffle: shuffleSetting == .songs,
+			repeatMode: repeatMode, albumOrder: queue.albumOrder)
 	}
 
 	private func cancelMusic()
@@ -882,7 +1035,16 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 					return
 				}
 				self.musicPrepared = true
-				self.applyModes()
+				var selected = next
+				if self.shuffleSetting != .albums {
+					selected.albumOrder = nil
+				} else if selected.albumOrder == nil {
+					selected.arrangeAlbums(self.albums)
+				}
+				apple.setModes(
+					shuffle: self.shuffleSetting == .songs,
+					repeatMode: self.repeatMode,
+					albumOrder: selected.albumOrder)
 				if startTime > 0 {
 					apple.seek(startTime)
 				}
@@ -893,8 +1055,8 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 					apple.stop()
 					return
 				}
-				self.queue = next
-				self.current_song_index = next.index ?? 0
+				self.queue = selected
+				self.current_song_index = selected.index ?? 0
 				self.current_time = 0
 				self.duration = self.current_song?.duration ?? 0
 				self.preparing = false
@@ -948,20 +1110,27 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 			return
 		}
 		let snapshot = apple.snapshot()
+		// A handoff may publish a new time before it has a usable current entry.
+		// Advance the identity, duration and clock together when the entry arrives.
 		if let pos = snapshot.position,
-			queue.group.indices.indices.contains(pos),
-			queue.cursor != pos {
-			queue.cursor = pos
-			current_song_index = queue.group.indices[pos]
-			duration = current_song?.duration ?? 0
-		}
-		if snapshot.time.isFinite {
-			let progress = min(
-				max(0, snapshot.time),
-				duration > 0
-					? duration : .greatestFiniteMagnitude)
-			if current_time != progress {
-				current_time = progress
+			queue.group.indices.indices.contains(pos) {
+			let changed = queue.cursor != pos
+			if changed {
+				queue.cursor = pos
+				current_song_index = queue.group.indices[pos]
+				duration = current_song?.duration ?? 0
+			}
+			if snapshot.time.isFinite {
+				let progress = min(
+					max(0, snapshot.time),
+					duration > 0
+						? duration
+						: .greatestFiniteMagnitude)
+				if current_time != progress {
+					current_time = progress
+				}
+			} else if changed {
+				current_time = 0
 			}
 		}
 		if is_playing != snapshot.playing {
@@ -1004,6 +1173,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		guard source != newSource else {
 			return
 		}
+		systemVolume.cancel()
 		source = newSource
 		guard interruptionObserver != nil else {
 			return

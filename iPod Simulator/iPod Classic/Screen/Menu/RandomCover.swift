@@ -46,9 +46,9 @@ struct RandomCoverView: View {
 	{
 		switch kind {
 		case .photos:
-			MediaThumbnail(url: vm.pictures[index])
+			MediaThumbnail(resource: vm.pictures[index])
 		case .video:
-			MediaThumbnail(url: vm.videos[index], video: true)
+			MediaThumbnail(resource: vm.videos[index], video: true)
 		case .music, .shuffle:
 			let indices =
 				kind == .music

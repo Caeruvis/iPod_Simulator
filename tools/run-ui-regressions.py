@@ -25,9 +25,13 @@ def fixtures(directory):
         ('Episode Two', 'Test Show', 'Voice', 'Podcast'),
         ('A long scrolling track title for the small screen', 'Cedar', 'Robin', 'Folk'),
     ], 1):
-        tone(directory / f'{number:02}.mp3', 100, frequency=200 + number * 80,
-             art=target if album == 'Aster' else None,
-             metadata=dict(title=title, artist=artist, album=album, genre=genre, composer='Studio'))
+        metadata = dict(title=title, artist=artist, album=album, genre=genre, composer='Studio')
+        extension = 'mp3'
+        if number == 7:
+            extension = 'm4a'
+            metadata['lyrics'] = '\n'.join(f'Test line {i:02}' for i in range(1, 19))
+        tone(directory / f'{number:02}.{extension}', 100, frequency=200 + number * 80,
+             art=target if album == 'Aster' else None, metadata=metadata)
     (directory / '08-broken.mp3').write_bytes(b'not audio')
     for i, color in enumerate(('royalblue', 'orange', 'seagreen', 'slateblue', 'coral'), 1):
         ffmpeg('-i', f'color=c={color}:size=300x200', '-frames:v', '1', directory / f'test-{i}.png')
@@ -63,17 +67,17 @@ def main():
             raise SystemExit('Update the isolated simulator bundle identifier in this script.')
         pbx.write_text(text.replace('name.zherenyang.Pod-Sim', identifier)
                       .replace('local.ipod.simulator.uitests', test_id))
+        app = temp / 'iPod Simulator'
         if args.media:
-            app = temp / 'iPod Simulator'
             fixtures(app)
-            # The synthetic authorization service never enters the production app.
-            shutil.copyfile(root / 'tests/LibraryFixtures.swift', app / 'LibraryFixtures.swift')
-            entry = app / 'PodSimApp.swift'
-            source = entry.read_text()
-            initializer = 'private var player = MusicPlayerViewModel()'
-            if source.count(initializer) != 1:
-                raise SystemExit('The test player injection point has changed.')
-            entry.write_text(source.replace(initializer, 'private var player = LibraryFixtures.makePlayer()'))
+        # The synthetic authorization service never enters the production app.
+        shutil.copyfile(root / 'tests/LibraryFixtures.swift', app / 'LibraryFixtures.swift')
+        entry = app / 'PodSimApp.swift'
+        source = entry.read_text()
+        initializer = 'private var player = MusicPlayerViewModel()'
+        if source.count(initializer) != 1:
+            raise SystemExit('The test player injection point has changed.')
+        entry.write_text(source.replace(initializer, 'private var player = LibraryFixtures.makePlayer()'))
         command = [
             'xcodebuild', '-project', project, '-scheme', 'Interaction Tests', '-configuration', 'Debug',
             '-destination', f'platform=iOS Simulator,id={args.device}',

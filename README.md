@@ -1,6 +1,6 @@
 # iPod Simulator
 
-在 **iPhone、iPad 和 Apple Silicon Mac** 上操作 **iPod Classic、iPod Shuffle 4 和 iPod nano 6**。三种机型共用一条音乐队列，切换机型可以继续听同一首歌。应用默认使用本地媒体。
+在 **iPhone、iPad 和 Apple Silicon Mac** 上操作 **iPod Classic、iPod Shuffle 4 和 iPod Nano（第六代）**。三种机型共用一条音乐队列，切换机型可以继续听同一首歌。应用默认使用本地媒体。
 
 ## 运行与导入
 
@@ -10,6 +10,13 @@
 4. 在同一窗口点击 **新建本地播放列表**，输入名称，依次点选曲目。行尾的序号就是播放顺序。评分、列表、播客及有声读物的进度保存在本机。相同标题用文件标识或 MusicKit 曲目标识区分。
 
 导入常用格式包括 MP3、M4A、M4B、WAV、FLAC、JPEG、PNG、HEIC、MP4 和 MOV。能否解码取决于文件内容与系统支持。读取失败时可在机内「设置 → 曲库与媒体」中重试。若正在播放 A 而 B 无法解码，播放状态仍属于 A，界面会提示 B 的错误。
+
+## 照片与视频
+
+首次进入 **Classic → 照片 / 视频** 或 **Nano → 照片** 时，应用才会请求[系统照片访问权限](https://developer.apple.com/documentation/photokit/delivering-an-enhanced-privacy-experience-in-your-photos-app)。可选择全部、部分或拒绝。应用只读取获准显示的非隐藏项目，不向系统相册写入内容。
+
+- 图片出现在 Classic 和 Nano 的照片网格中，视频进入 Classic 的视频网格。手动导入的文件排在前面，系统相册按拍摄时间从新到旧排列。Apple Music 和本地曲库共用这两类媒体。
+- 在 **Classic → 设置 → 曲库与媒体 → 照片与视频** 查看权限、刷新或调整已选项目。拒绝后仍然可以导入本地文件。相册删除或权限撤销会移除对应项目，正在看的项目被移除时返回网格。iCloud 中尚未下载的素材在浏览或播放时可能需要联网。
 
 ## 操作
 
@@ -21,21 +28,23 @@
 
 ### Classic
 
-- **音乐 → 歌曲** 中选一首歌。播放页短按中心键在歌曲信息、进度、音量间循环。信息层转动不会切歌，进度层每格 **5 秒**，暂停时定位仍暂停。本地音量每格 **5%**。
-- 在播放页长按中心键 **0.5 秒** 进入评分，转动可选 **0 至 5 星**。再按中心键查看详情和返回信息层。设置中打开“评分与详情”后，五层可直接循环。没有歌词时显示曲目资料。
-- **Cover Flow** 里转动选择专辑，中心键打开曲目，再转动选择并确认。播放列表、艺人、专辑、类型、作曲者、有声读物、Podcast 都按所选分组建立队列。随机播放歌曲保留在根菜单。
+- **音乐 → 歌曲** 按当前地区的自然顺序排列歌名，数字按数值比较。同名时先看艺人，再保留原顺序。选歌和后续播放使用屏幕上的顺序。专辑按碟号及曲号、播放列表按所选顺序播放。
+- 根菜单的 **随机播放歌曲** 是开关。中心键切换开关并留在原行，正在播放的歌曲、进度和暂停状态保持不变。后续曲目按新模式播放。
+- **正在播放** 按 [Apple 使用手册第 24–26 页](https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf#page=24) 和 [CNET 实机近景](https://www.youtube.com/watch?v=K1bIbxgcF-4&t=59s) 排布。封面及倒影在左，曲名、艺人、专辑、星级和队列位置在右。超出宽度的歌名先停留 **3 秒** 再滚动。默认转轮调音量，每格 **5%**，停转后恢复时间条。
+- 短按中心键依次切换 **进度 → 随机播放 → 评分 → 歌词（有内嵌歌词时）→ 歌曲信息**。进度每格 **5 秒**，暂停时定位仍暂停。随机可选关闭、歌曲或专辑。评分为本地 **0 至 5 星**。歌词来自本地文件，转轮逐行浏览。没有 Genius 数据时跳过该选项。长按中心键 **0.5 秒** 可直接评分，机内打开「评分与详情」后循环中还会显示详情。
+- **Cover Flow** 里转动选择专辑，中心键打开曲目，再转动选择并确认。播放列表、艺人、专辑、类型、作曲者、有声读物、Podcast 都按所选分组建立队列。
 - **设置** 中的随机、重复和本地音量限制影响实际播放。背光改变模拟屏亮度，均衡器仅显示预设值。语言切换作用于 Classic 菜单。机身颜色、深色模式、触感、提示音和 Shuffle 语音播报在同一菜单中。
 
-[CNET 的实机录像](https://www.youtube.com/watch?v=K1bIbxgcF-4&t=109s) 展示了从艺人列表返回音乐菜单、再进入 Cover Flow 的过程。这里保留项目原版机身和标题栏，按录像中左右栏的移动方式实现转场。退出 Cover Flow 时，两栏从外侧向中间合拢，参见 [Ars Technica 的实机评测](https://arstechnica.com/gadgets/2007/09/the-ipod-gets-a-makeover-a-review-of-the-ipod-nano-and-ipod-classic/)。时长为近似值。开启系统「减弱动态效果」时会直接切换页面。
+[CNET 的实机录像](https://www.youtube.com/watch?v=K1bIbxgcF-4&t=109s) 展示了从艺人列表返回音乐菜单、再进入 Cover Flow 的过程。这里保留项目原版机身，按录像中左右栏的移动方式实现转场。退出 Cover Flow 时，两栏从外侧向中间合拢，参见 [Ars Technica 的实机评测](https://arstechnica.com/gadgets/2007/09/the-ipod-gets-a-makeover-a-review-of-the-ipod-nano-and-ipod-classic/)。时长为近似值。开启系统「减弱动态效果」时会直接切换页面。
 
 ### Shuffle 4
 
 - 切到随机或重复时，只播放对应的原始提示音。关闭提示音后换档保持安静，开启语音播报也不会读出模式名。切到 OFF 会停止当前提示并淡出音乐。
-- 单击语音键读出曲名、艺人，双击读电量。按住 **0.5 秒** 听到提示音并进入列表选择。先显示并播报当前列表，再按语音键或下一首轮换，上一首反向选择，中央键确认。**7 秒** 无操作则退出并保留原队列。可分别关闭播报和提示音。
+- 单击语音键读出曲名和艺人，遇到混排文字会分段切换[系统语音](https://developer.apple.com/documentation/avfaudio/avspeechsynthesisvoice)。纯汉字人名和很短的外语片段有时会识别错误，实际发音取决于已安装语音。双击读电量。按住 **0.5 秒** 听到提示音并进入列表选择。先显示并播报当前列表，再按语音键或下一首轮换，上一首反向选择，中央键确认。**7 秒** 无操作则退出并保留原队列。可分别关闭播报和提示音。
 - 左右键按住 **0.45 秒** 后在本曲内连续快退、快进。短按上一首时，已播放超过 **10 秒** 会回到本曲开头。加减键支持单步和按住连续调节，松开不会补一次短按。
 - 低电量提醒跟随当前档位。提示音使用独立播放器，播报期间会降低本地音乐音量，结束或中断后恢复。
 
-### nano 6
+### iPod Nano（第六代）
 
 机身沿用 Shuffle 的银色、侧边渐变和按键高光。轮廓取自 [Apple 第六代 iPod nano 使用手册第 5 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=5) 的正视图。以机身宽度为基准，高度约为 **91.86%**，玻璃宽度约为 **89.42%**，方形触屏边长约为 **71.18%**。屏幕按 [Apple 技术规格](https://support.apple.com/zh-cn/112432) 保持 1∶1。各部件尺寸与触摸区域见 [NanoGeometry.swift](iPod%20Simulator/iPod%20Nano%206/NanoGeometry.swift)。
 
@@ -55,7 +64,9 @@
 
 1. 为运行目标选择正确的团队和签名。按 [Apple 的配置说明](https://developer.apple.com/help/account/services/musickit) 在实际 App ID 的 App Services 中启用 **MusicKit**。本地临时签名仅用于离线验证。
 2. 在 **Classic → 设置 → 曲库与媒体** 中选择“授权并读取 Apple Music”。拒绝时保留本地访问，已授权但为空和读取失败会分别显示。可随时切回本地曲库。
-3. Apple Music 使用设备系统音量。实体 iPhone 和 iPad 显示 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview) 控件，Mac 和模拟器显示系统音量提示。本地音量限制作用于本地音乐。
+3. Classic 转轮、Shuffle 加减键和 Nano 顶部音量键控制 **Apple Music 所用的系统输出**，会影响同一输出上的其他声音。本地曲库仍用独立音量和音量上限。Mac Catalyst 通过 Core Audio 读取并调节默认输出的主音量或左右声道。没有可写音量的输出不会显示虚假的变化。
+4. iPhone 和 iPad 的 [outputVolume](https://developer.apple.com/documentation/avfaudio/avaudiosession/outputvolume) 为只读。实体设备在用户调节时显示 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview)，尝试由其中可用的滑块处理按键。系统未提供可用滑块或输出设备固定音量时，请使用系统或外接设备的音量控制。普通模拟器不模拟可写的系统输出。
+5. 播放器监听队列与播放状态变更，按 [currentEntry](https://developer.apple.com/documentation/musickit/musicplayer/queue/currententry) 更新曲目、封面、队列位置及计时，另有定时同步。交接时若新曲暂时无法确认，保留原来的计时，等新曲信息可用后再一起更新。
 
 **专辑合并** 使用 [MusicLibrarySectionedRequest](https://developer.apple.com/documentation/musickit/musiclibrarysectionedrequest) 按曲库专辑标识分组。Cover Flow 和「音乐 → 专辑」共用分组。封面网址不同、缺图、客串艺人和多碟曲目都可以归入同一张专辑。翻面时按碟号和曲号排序，原曲库及播放列表顺序不变。曲库未提供专辑标识时按专辑名和专辑艺人匹配，缺少专辑艺人时采用演唱者。同名、同艺人的多个版本需要专辑标识才能准确区分。本地文件按专辑和专辑艺人归组。若同名专辑只有一位演唱者，个别曲目缺少封面也可合并。
 
@@ -75,7 +86,7 @@ python3 tools/run-ui-regressions.py --device "$SIMULATOR_UDID" --media
 python3 tools/format-swift.py --check
 ```
 
-**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测选歌路径。`--media --only testMergedMusicLibrary` 在临时工程中用合成的 MusicKit 元数据模拟授权，验证三首歌合为一张封面、翻面选歌、跨碟切歌及返回。测试服务只放进临时工程。
+**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测选歌路径。`--media --only testMergedMusicLibrary` 在临时工程中用合成的 MusicKit 元数据模拟授权，验证三首歌合为一张封面、翻面选歌、跨碟切歌及返回。测试服务只放进临时工程。可用 `--media --only testAutoAdvanceAndOutput` 复测标题排序、自动切歌和三款机型的音量操作，用 `--media --only testClassicLyricsAndLongTitle` 验证有无内嵌歌词的中心键顺序。标准测试使用可控的照片授权和系统音量替身，不读取个人相册或修改系统音量。
 
 **人工验收** 仍需在实际授权的设备上检查 Apple Music 读取与播放、真实外放与语音、实体触感、运动计步以及[麦克风录音](https://developer.apple.com/documentation/avfaudio/avaudiorecorder)。自动测试对账号授权和传感器数据使用可控的测试输入。
 

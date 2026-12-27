@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import MusicKit
 
 /// Only the user-authorized library. Do not search the public catalog.
@@ -8,7 +9,8 @@ protocol PersonalMusic: AnyObject {
 	func requestAccess() async -> MusicAuthorization.Status
 	func library() async throws -> LibrarySnapshot
 	func prepare(_ songs: [Song], startingAt offset: Int) async throws
-	func setModes(shuffle: Bool, repeatMode: RepeatMode)
+	var playbackChanged: (@MainActor () -> Void)? { get set }
+	func setModes(shuffle: Bool, repeatMode: RepeatMode, albumOrder: [Int]?)
 	func play() async throws
 	func pause()
 	func stop()
@@ -25,8 +27,11 @@ struct MusicSnapshot {
 @MainActor
 final class AppleMusicService: PersonalMusic {
 	private var player: ApplicationMusicPlayer { .shared }
-	private var entryOffsets: [String: Int] = [:]
-	private var songOffsets: [MusicItemID: Int] = [:]
+	var playbackChanged: (@MainActor () -> Void)?
+	private var playbackEvents: AnyCancellable?
+	private var index = MusicQueueIndex()
+	private var albumOrder: [Int]?
+	private var observedQueue: ApplicationMusicPlayer.Queue?
 
 	var authorization: MusicAuthorization.Status {
 		MusicAuthorization.currentStatus
@@ -228,19 +233,55 @@ final class AppleMusicService: PersonalMusic {
 			throw MusicError.unavailable
 		}
 		let entries = items.map { MusicPlayer.Queue.Entry($0) }
-		entryOffsets = Dictionary(
-			entries.enumerated().map { ($1.id, $0) },
-			uniquingKeysWith: { first, _ in first })
-		songOffsets = Dictionary(
-			items.enumerated().map { ($1.id, $0) },
-			uniquingKeysWith: { first, _ in first })
+		index = MusicQueueIndex(items: items, entries: entries)
+		albumOrder = nil
 		player.queue = ApplicationMusicPlayer.Queue(
 			entries, startingAt: entries[offset])
 		try await ApplicationMusicPlayer.shared.prepareToPlay()
+		let live = Array(player.queue.entries)
+		index.bind(live, order: Array(items.indices))
+		observePlayback()
 	}
 
-	func setModes(shuffle: Bool, repeatMode: RepeatMode)
+	private func observePlayback()
 	{
+		let queue = player.queue
+		observedQueue = queue
+		// These are *will* change publishers. Read the new value on the next
+		// main actor turn, even if MusicKit posted from a background thread.
+		playbackEvents = queue.objectWillChange
+			.merge(with: player.state.objectWillChange)
+			.sink { @Sendable [weak self] _ in
+				Task { @MainActor [weak self] in
+					self?.playbackChanged?()
+				}
+			}
+	}
+
+	func setModes(shuffle: Bool, repeatMode: RepeatMode, albumOrder: [Int]?)
+	{
+		if self.albumOrder != albumOrder {
+			if player.state.shuffleMode == .songs {
+				player.state.shuffleMode = .off
+			}
+			// Move existing entries, keeping the current entry and its elapsed time.
+			let queue = player.queue
+			let entries = Array(queue.entries)
+			let order = albumOrder ?? Array(entries.indices)
+			let previous = self.albumOrder ?? Array(entries.indices)
+			if previous.count == entries.count,
+				order.count == entries.count,
+				Set(order) == Set(entries.indices) {
+				var original = entries
+				for (i, position) in previous.enumerated() {
+					original[position] = entries[i]
+				}
+				let arranged = order.map { original[$0] }
+				index.bind(arranged, order: order)
+				self.albumOrder = albumOrder
+				queue.entries = .init(arranged)
+			}
+		}
 		player.state.shuffleMode = shuffle ? .songs : .off
 		switch repeatMode {
 		case .off:
@@ -262,9 +303,11 @@ final class AppleMusicService: PersonalMusic {
 	}
 	func stop()
 	{
+		playbackEvents = nil
+		observedQueue = nil
+		index = MusicQueueIndex()
+		albumOrder = nil
 		player.stop()
-		entryOffsets.removeAll()
-		songOffsets.removeAll()
 	}
 	func seek(_ seconds: TimeInterval)
 	{
@@ -273,10 +316,21 @@ final class AppleMusicService: PersonalMusic {
 
 	func snapshot() -> MusicSnapshot
 	{
-		let current = player.queue.currentEntry
-		let position =
-			current.flatMap { entryOffsets[$0.id] }
-			?? current?.item.flatMap { songOffsets[$0.id] }
+		let queue = player.queue
+		if queue !== observedQueue {
+			observePlayback()
+		}
+		let position = queue.currentEntry.flatMap { current in
+			index.resolve(
+				entryID: current.id,
+				songID: current.item?.id.rawValue
+					?? (current.transientItem
+					as? MusicKit.Song)?.id.rawValue,
+				name: current.title, artist: current.subtitle,
+				liveIndex: queue.entries.enumerated().first(
+					where: { $0.element.id == current.id })?
+					.offset)
+		}
 		let status = player.state.playbackStatus
 		return MusicSnapshot(
 			position: position, time: player.playbackTime,

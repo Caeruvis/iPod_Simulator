@@ -4,7 +4,7 @@ import AudioToolbox
 enum DeviceStyle: String, CaseIterable, Identifiable {
 	case classic = "iPod Classic"
 	case shuffle = "iPod Shuffle 4"
-	case nano = "iPod nano 6"
+	case nano = "iPod Nano"
 	var id: String { rawValue }
 	var symbol: String {
 		switch self {
@@ -93,10 +93,11 @@ final class AppPreferences: ObservableObject {
 	init(defaults: UserDefaults? = .standard)
 	{
 		storage = defaults
+		let savedDevice = defaults?.string(forKey: "app.device") ?? ""
 		device =
-			DeviceStyle(
-				rawValue: defaults?.string(forKey: "app.device")
-					?? "") ?? .classic
+			savedDevice == "iPod nano 6"
+			? .nano
+			: (DeviceStyle(rawValue: savedDevice) ?? .classic)
 		finish =
 			ShellFinish(
 				rawValue: defaults?.string(forKey: "app.finish")

@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
@@ -69,14 +70,36 @@ struct ContentView: View {
 		.environmentObject(memos)
 		.environmentObject(shuffle)
 		.preferredColorScheme(settings.appearance.scheme)
+		.onChange(of: settings.device) { vm.systemVolume.cancel() }
 		.onChange(of: phase) { _, newPhase in
 			if newPhase == .active {
 				vm.checkAuthorization()
+				vm.checkPhotoAccess()
 			} else {
+				vm.systemVolume.cancel()
 				vm.savePosition()
 			}
 		}
-		.onChange(of: vm.current_song?.id) { _, id in
+		.onChange(of: classic.menu_state) { _, page in
+			if page == .picture || page == .video {
+				vm.openPhotos()
+			}
+		}
+		.onChange(of: nano.current) { _, page in
+			if page == .app(.photos) {
+				vm.openPhotos()
+			}
+		}
+		.onChange(of: vm.pictures) { previous, images in
+			classic.mediaChanged(
+				vm, previous: previous, page: .picture)
+			nano.photosChanged(from: previous, to: images)
+		}
+		.onChange(of: vm.videos) { previous, _ in
+			classic.mediaChanged(
+				vm, previous: previous, page: .video)
+		}
+		.onChange(of: vm.playbackEntry) { _, id in
 			classic.trackChanged(id)
 		}
 		.onChange(of: vm.libraryRevision) { _, _ in
@@ -209,36 +232,39 @@ struct LibraryManager: View {
 
 	var body: some View {
 		NavigationStack {
-			Form { librarySection }
-				.navigationTitle("曲库与媒体")
-				.navigationBarTitleDisplayMode(.inline)
-				.toolbar {
-					ToolbarItem(
-						placement: .confirmationAction
-					) {
-						Button("完成") { dismiss() }
-							.accessibilityIdentifier(
-								"app.done")
-					}
+			Form {
+				librarySection
+				photoSection
+			}
+			.navigationTitle("曲库与媒体")
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(
+					placement: .confirmationAction
+				) {
+					Button("完成") { dismiss() }
+						.accessibilityIdentifier(
+							"app.done")
 				}
-				.fileImporter(
-					isPresented: $importing,
-					allowedContentTypes: types,
-					allowsMultipleSelection: true
-				) { result in
-					switch result {
-					case .success(let urls):
-						Task {
-							await vm.importFiles(
-								urls, kind: kind
-							)
-						}
-					case .failure(let error):
-						importError =
-							error
-							.localizedDescription
+			}
+			.fileImporter(
+				isPresented: $importing,
+				allowedContentTypes: types,
+				allowsMultipleSelection: true
+			) { result in
+				switch result {
+				case .success(let urls):
+					Task {
+						await vm.importFiles(
+							urls, kind: kind
+						)
 					}
+				case .failure(let error):
+					importError =
+						error
+						.localizedDescription
 				}
+			}
 		}
 	}
 
@@ -250,6 +276,63 @@ struct LibraryManager: View {
 			[.movie]
 		default:
 			[.audio]
+		}
+	}
+
+	private var photoSection: some View {
+		Section {
+			LabeledContent(
+				"照片访问权限", value: vm.photoAccess.photoTitle)
+			if vm.loadingPhotos {
+				ProgressView("读取中…")
+			} else if vm.photoAccess == .notDetermined
+				|| vm.photoAccess.permitsReading {
+				Button(
+					vm.photoAccess == .notDetermined
+						? "允许访问系统照片" : "刷新照片与视频"
+				) {
+					vm.openPhotos(forceRefresh: true)
+				}.accessibilityIdentifier("photos.request")
+			}
+			if vm.photoAccess == .limited {
+				Button("管理已选照片和视频") {
+					guard
+						let scene = UIApplication.shared
+							.connectedScenes
+							.compactMap({
+								$0
+									as? UIWindowScene
+							})
+							.first(where: {
+								$0
+									.activationState
+									== .foregroundActive
+							}),
+						var host = scene.keyWindow?
+							.rootViewController
+					else {
+						return
+					}
+					while let next = host
+						.presentedViewController {
+						host = next
+					}
+					PHPhotoLibrary.shared()
+						.presentLimitedLibraryPicker(
+							from: host)
+				}.accessibilityIdentifier("photos.manage")
+			}
+			if vm.photoAccess == .denied
+				|| vm.photoAccess == .limited,
+				let settings = URL(
+					string: UIApplication
+						.openSettingsURLString) {
+				Link("更改照片访问权限", destination: settings)
+			}
+		} header: {
+			Text("照片与视频")
+		} footer: {
+			Text("只显示允许访问的照片和视频。你也可以继续从文件导入。")
 		}
 	}
 

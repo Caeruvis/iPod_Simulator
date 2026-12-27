@@ -12,6 +12,27 @@ struct iPodShuffle: View {
 		ZStack {
 			mode_controls
 			device_shell
+			if controller.displayingVolume {
+				Group {
+					if vm.source == .appleMusic {
+						SystemMusicVolume()
+							.frame(
+								width: 128,
+								height: 28)
+					} else {
+						ProgressView(
+							value: vm.current_volume
+						)
+						.frame(width: 88)
+						.accessibilityValue(
+							"\(Int((vm.current_volume * 100).rounded()))%"
+						)
+						.accessibilityIdentifier(
+							"shuffle.volume")
+					}
+				}
+				.offset(y: 40)
+			}
 		}
 		.overlay(alignment: .bottom) {
 			// Transient feedback never moves the shell or the physical switches.
@@ -34,38 +55,14 @@ struct iPodShuffle: View {
 
 	@ViewBuilder private var status: some View {
 		if let selection = controller.candidate {
-			VStack(spacing: 3) {
-				Label(
-					selection.name,
-					systemImage: "music.note.list"
-				).lineLimit(1).font(.headline)
-				Text("语音键或下一首切换 · 中央键确认").font(.caption)
-					.foregroundStyle(.secondary)
-			}.accessibilityElement(children: .combine)
+			Label(selection.name, systemImage: "music.note.list")
+				.lineLimit(1).font(.headline)
+				.accessibilityElement(children: .combine)
 				.accessibilityIdentifier("shuffle.selection")
 				.accessibilityValue(selection.name)
 		} else if let error = vm.playbackError {
 			Text(error).font(.caption).lineLimit(2).foregroundStyle(
 				.red)
-		} else if controller.mode != .off {
-			if vm.source == .appleMusic {
-				SystemMusicVolume().frame(width: 235)
-			} else if controller.displayingVolume {
-				HStack {
-					Image(systemName: "speaker.wave.2.fill")
-					ProgressView(value: vm.current_volume)
-					Text(
-						"\(Int((vm.current_volume * 100).rounded()))%"
-					).monospacedDigit()
-				}.font(.footnote).frame(width: 205)
-					.accessibilityElement(
-						children: .combine
-					).accessibilityIdentifier(
-						"shuffle.volume")
-			} else if vm.songs.isEmpty {
-				Text(vm.libraryState.message).font(.footnote)
-					.foregroundStyle(.secondary)
-			}
 		}
 	}
 

@@ -13,11 +13,13 @@ struct PictureView: View {
 		} else if page.photoOpen
 			&& vm.pictures.indices.contains(page.cursor) {
 			MediaThumbnail(
-				url: vm.pictures[page.cursor], fullSize: true,
+				resource: vm.pictures[page.cursor],
+				fullSize: true,
 				keepPrevious: true
 			)
 			.frame(width: 288, height: 192)
 			.background(.black)
+			.accessibilityIdentifier("classic.fullPhoto")
 			.onTapGesture { menu.back() }
 		} else {
 			ClassicMediaGrid(
@@ -28,7 +30,7 @@ struct PictureView: View {
 }
 
 struct ClassicMediaGrid: View {
-	let files: [URL]
+	let files: [MediaResource]
 	let video: Bool
 	let selection: Int
 
@@ -45,7 +47,7 @@ struct ClassicMediaGrid: View {
 					ForEach(files.indices, id: \.self) {
 						index in
 						MediaThumbnail(
-							url: files[index],
+							resource: files[index],
 							video: video
 						)
 						.frame(width: 67, height: 67)
@@ -85,17 +87,27 @@ struct ClassicMediaGrid: View {
 }
 
 struct MediaThumbnail: View {
-	let url: URL
+	let resource: MediaResource
 	var video = false
 	var fullSize = false
 	var keepPrevious = false
 	@State private var image: UIImage?
-	@State private var failed = false
+	@State private var loaded: MediaResource?
+
+	private var visibleImage: UIImage? {
+		if loaded == resource {
+			return image
+		}
+		// Keep the local preview stable without showing a revoked Photos item.
+		return keepPrevious && !resource.isSystemAsset
+			&& loaded?.isSystemAsset == false ? image : nil
+	}
+	private var failed: Bool { loaded == resource && image == nil }
 
 	var body: some View {
 		GeometryReader { proxy in
 		  ZStack {
-		    if let image {
+		    if let image = visibleImage {
 		      Image(uiImage: image).resizable().aspectRatio(contentMode: fullSize ? .fit : .fill)
 		    } else if failed {
 		      Image(systemName: "exclamationmark.triangle").foregroundStyle(.gray)
@@ -106,22 +118,35 @@ struct MediaThumbnail: View {
 		  .frame(width: proxy.size.width, height: proxy.size.height)
 		  .clipped()
 		}
-		.task(id: url) {
-			if !keepPrevious {
-				image = nil
+		.task(id: resource) {
+			if loaded == resource && image != nil {
+				return
 			}
-			failed = false
+			if visibleImage == nil {
+				image = nil
+				loaded = nil
+			}
 			let size = fullSize ? 1_200 : 240
-			let result = await Self.load(
-				url: url, video: video, pixels: size)
+			let result: UIImage?
+			switch resource {
+			case .file(let url):
+				result = await Self.load(
+					url: url, video: video, pixels: size)
+			case .asset(let asset, _):
+				result = await PhotoContent.thumbnail(
+					asset, pixels: size, fit: fullSize)
+			}
 			guard !Task.isCancelled else {
 				return
 			}
 			image = result
-			failed = result == nil
+			loaded = resource
 		}
-		.accessibilityLabel(
-			url.deletingPathExtension().lastPathComponent)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(resource.title)
+		.accessibilityValue(
+			loaded == resource && image != nil
+				? "已载入" : (failed ? "载入失败" : "载入中"))
 	}
 
 	nonisolated static func load(url: URL, video: Bool, pixels: Int) async

@@ -304,17 +304,11 @@ final class ShuffleController: ObservableObject {
 				self?.displayingVolume = false
 			}
 		}
-		guard vm.source == .local else {
-			return false
-		}
-		let direction: Float = key == .plus ? 1 : -1
-		vm.setVolume(vm.current_volume + direction * 0.05)
+		let more = vm.adjustVolume(by: key == .plus ? 0.05 : -0.05)
 		if sound && !vm.is_playing {
 			announce(nil, cue: "sn00")
 		}
-		return key == .plus
-			? vm.current_volume < vm.volumeLimit
-			: vm.current_volume > 0
+		return more
 	}
 
 	private func voiceTap()

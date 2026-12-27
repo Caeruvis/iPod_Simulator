@@ -4,6 +4,10 @@
 <dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>选择 Apple Music 后，读取和播放个人曲库中的歌曲与播放列表。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>在 iPod 中按照片和视频分类浏览、查看或播放你允许访问的项目。不会修改或删除相册内容。</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>在 nano 语音备忘录中录音，音频仅保存在此设备上。</string>
 	<key>NSMotionUsageDescription</key>

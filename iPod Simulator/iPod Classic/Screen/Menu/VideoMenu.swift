@@ -18,8 +18,36 @@ struct VideoView: View {
 
 	var body: some View {
 		ZStack {
-			if let player = menu.videoPlayer {
+			if let player = menu.videoPlayer,
+				let item = player.currentItem {
 				video_playback
+					.accessibilityElement(
+						children: .contain
+					)
+					.accessibilityIdentifier(
+						"classic.videoPlayer"
+					)
+					.accessibilityValue(
+						menu.videoPlaying
+							? "播放中" : "已暂停"
+					)
+					.onReceive(
+						item.publisher(for: \.status)
+							.receive(
+								on: RunLoop.main
+							)
+					) { status in
+						guard status == .failed,
+							player
+								=== menu
+								.videoPlayer
+						else {
+							return
+						}
+						menu.stopVideo()
+						vm.playbackError =
+							"视频载入失败，请检查文件或网络"
+					}
 					.onReceive(
 						NotificationCenter.default
 							.publisher(
@@ -43,6 +71,8 @@ struct VideoView: View {
 						menu.stopVideo()
 						vm.playbackError = "视频播放失败"
 					}
+			} else if menu.current_video != nil {
+				ProgressView().accessibilityLabel("加载视频")
 			} else {
 				VStack(spacing: 0) {
 					TopBarView(
@@ -100,9 +130,7 @@ struct VideoView: View {
 	private var video_top_bar: some View {
 		HStack(spacing: 7) {
 			Text(
-				menu.current_video?
-					.deletingPathExtension()
-					.lastPathComponent ?? "视频"
+				menu.current_video?.title ?? "视频"
 			)
 			.font(.custom("MyriadPro-Regular", size: 12))
 			.foregroundStyle(.white)
@@ -166,6 +194,8 @@ struct VideoView: View {
 
 				HStack {
 					Text(format_time(safe_current))
+						.accessibilityIdentifier(
+							"classic.videoTime")
 					Spacer()
 					Text(
 						"-"

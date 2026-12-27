@@ -37,7 +37,7 @@ struct TopBarView: View {
 
 				Image(
 					systemName: vm.is_playing
-						? "pause.fill" : "play.fill"
+						? "play.fill" : "pause.fill"
 				)
 				.foregroundStyle(
 					LinearGradient(
@@ -54,7 +54,7 @@ struct TopBarView: View {
 				)
 				.shadow(color: .gray, radius: 1)
 				.accessibilityLabel(
-					vm.is_playing ? "正在播放" : "播放")
+					vm.is_playing ? "正在播放" : "已暂停")
 
 				BatteryIcon(
 					monitor: monitor,

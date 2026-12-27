@@ -31,7 +31,7 @@ extension ReviewRegression {
     expect(menu.menu_state == .now_playing && vm.current_song_index == 1 && vm.is_playing, "second starts")
     let second = vm.player
     send(.rotate(1))
-    expect(menu.layer == .info && vm.player === second, "info wheel leaves audio alone")
+    expect(menu.layer == .volume && abs(vm.current_volume - 0.85) < 0.001 && vm.player === second, "turning at progress changes volume directly")
     try? await Task.sleep(for: .milliseconds(420))
     send(.center)
     expect(menu.layer == .seek && vm.player === second && vm.current_time > 0, "center does not restart")
@@ -44,11 +44,20 @@ extension ReviewRegression {
     expect(vm.current_time == vm.duration, "scrub ceiling")
     send(.rotate(-2)); send(.center)
     let progress = vm.current_time
-    send(.rotate(-1))
+    expect(menu.layer == .shuffle, "second press switches to shuffle")
+    send(.rotate(1))
+    expect(vm.shuffleSetting == .songs && vm.current_time == progress && vm.player === second, "wheel changes shuffle without seeking")
+    send(.rotate(1))
+    expect(vm.shuffleSetting == .albums && vm.queue.albumOrder?.first == 0, "album slider groups releases")
+    send(.rotate(-2))
+    expect(vm.shuffleSetting == .off && vm.queue.albumOrder == nil, "shuffle off restores original order")
+    send(.center)
+    expect(menu.layer == .rating, "rating after shuffle")
+    send(.center)
+    expect(menu.layer == .info, "skip unavailable Genius and lyrics")
+    send(.rotate(-2))
     expect(menu.layer == .volume && abs(vm.current_volume - 0.75) < 0.001 && vm.current_time == progress,
            "volume independent of position")
-    send(.center)
-    expect(menu.layer == .info, "three layers wrap")
     send(.center); send(.playPause); send(.next)
     expect(menu.layer == .info && vm.current_song_index == 2 && vm.player !== second && vm.is_playing,
            "third track resets layer")

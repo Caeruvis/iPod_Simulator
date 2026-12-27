@@ -184,6 +184,11 @@ struct MainMenuView: View {
 			ClassicRows(count: items.count, page: page) { index in
 				ClassicLabel(
 					title: items[index],
+					value: page.state == .root && index == 3
+						? menu.label(
+							vm.shuffleEnabled
+								? "开启" : "关闭")
+						: nil,
 					selected: index == page.cursor)
 			}
 		}
@@ -216,6 +221,8 @@ struct MainMenuView: View {
 	{
 		if frame.state == .video {
 			VideoView(page: frame.page)
+		} else if frame.state == .now_playing {
+			MusicPlaying(vm: vm, layer: frame.layer)
 		} else {
 			VStack(spacing: 0) {
 				TopBarView(
@@ -235,11 +242,9 @@ struct MainMenuView: View {
 		let page = frame.page
 		switch frame.state {
 		case .songs:
-			Allsongs(group: vm.allTracks, page: page)
+			Allsongs(group: vm.classicTracks, page: page)
 		case .tracks(let group):
 			Allsongs(group: group, page: page)
-		case .now_playing:
-			MusicPlaying(vm: vm, layer: frame.layer)
 		case .coverflow:
 			if vm.albums.isEmpty {
 				ClassicEmpty()
@@ -389,7 +394,10 @@ struct ClassicEmpty: View {
 
 	var body: some View {
 		VStack(spacing: 9) {
-			if let media {
+			if media != nil && vm.loadingPhotos {
+				ProgressView()
+				Text(menu.english ? "Loading…" : "正在加载…")
+			} else if let media {
 				Image(
 					systemName: media == .photo
 						? "photo" : "film"
@@ -398,6 +406,17 @@ struct ClassicEmpty: View {
 					menu.label(
 						media == .photo
 							? "暂无照片" : "暂无视频"))
+				if vm.photoAccess == .denied
+					|| vm.photoAccess == .restricted {
+					Text(
+						menu.english
+							? "Photos access unavailable"
+							: "系统照片访问权限"
+								+ vm.photoAccess
+								.photoTitle
+					)
+					.font(.caption)
+				}
 				Text(
 					menu.english
 						? "Settings → Library & Media"

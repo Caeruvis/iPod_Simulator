@@ -57,12 +57,12 @@ def main():
         sdk = subprocess.check_output(
             ['xcrun', '--sdk', platform, '--show-sdk-path'], text=True).strip()
         sources = [app / f'Models/{name}.swift' for name in [
-            'MusicPlayerFunction', 'PlaybackQueue', 'MediaLibrary', 'PersonalMusic', 'AlbumGrouping', 'BatteryPalette', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
+            'MusicPlayerFunction', 'PlaybackQueue', 'ClassicShuffle', 'MusicQueueIndex', 'PhotosLibrary', 'VolumeObserver', 'MediaLibrary', 'PersonalMusic', 'AlbumGrouping', 'BatteryPalette', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
         sources.append(app / 'iPod Classic/ClassicNavigation.swift')
         sources.append(app / 'iPod Classic/Screen/ClassicSlide.swift')
         sources.append(app / 'Models/Interaction.swift')
         sources.extend(app / 'iPod Shuffle 4' / file for file in [
-            'ShuffleController.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])
+            'ShuffleController.swift', 'SpeechRuns.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])
         sources.extend(app / 'iPod Nano 6' / file for file in [
             'NanoState.swift', 'NanoGeometry.swift', 'NanoServices.swift', 'VoiceMemos.swift'])
         run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',

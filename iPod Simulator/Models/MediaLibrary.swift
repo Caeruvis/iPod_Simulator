@@ -70,6 +70,7 @@ struct Song: Identifiable {
 	var musicItem: MusicKit.Song?
 	var albumArtist = ""
 	var libraryTrack: LibraryAlbumTrack?
+	var lyrics: [String] = []
 
 	// Never persist a sandbox path or use the display title as identity.
 	var id: String {
@@ -173,13 +174,18 @@ struct Song: Identifiable {
 				effectiveKind = .audiobook
 			}
 		}
+		let text = (try? await asset.load(.lyrics)) ?? ""
+		let lyrics = text.trimmingCharacters(
+			in: .whitespacesAndNewlines
+		).components(separatedBy: .newlines)
 		return Song(
 			name: title, artist: artist, file_name: key,
 			duration: seconds.isFinite ? max(0, seconds) : 0,
 			artwork: image,
 			album: album, genre: genre, composer: composer,
 			kind: effectiveKind,
-			localURL: url, albumArtist: albumArtist)
+			localURL: url, albumArtist: albumArtist,
+			lyrics: lyrics == [""] ? [] : lyrics)
 	}
 }
 
@@ -196,6 +202,28 @@ struct TrackGroup: Identifiable, Hashable {
 	let id: String
 	let name: String
 	let indices: [Int]
+
+	// Keep the library's indices intact. Only Classic's Songs list and a
+	// queue started there use this title order; albums and saved lists keep theirs.
+	static func byTitle(_ songs: [Song]) -> Self
+	{
+		let names = songs.map {
+			$0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+		}
+		let order = songs.indices.sorted { a, b in
+			let title = names[a].localizedStandardCompare(names[b])
+			if title != .orderedSame {
+				return title == .orderedAscending
+			}
+			let artist = songs[a].artist.localizedStandardCompare(
+				songs[b].artist)
+			if artist != .orderedSame {
+				return artist == .orderedAscending
+			}
+			return a < b
+		}
+		return Self(id: "all", name: "所有歌曲", indices: order)
+	}
 
 	static func all(_ songs: [Song]) -> Self
 	{

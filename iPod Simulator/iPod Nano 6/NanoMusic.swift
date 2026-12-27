@@ -450,7 +450,7 @@ struct NanoSettings: View {
 				}
 				.accessibilityIdentifier("nano.settings.finish")
 				.accessibilityValue(settings.finish.rawValue)
-				Text("iPod nano 6 · \(vm.source.rawValue)")
+				Text("iPod Nano · \(vm.source.rawValue)")
 					.font(.caption).foregroundStyle(
 						.secondary
 					).padding(10)
@@ -463,8 +463,13 @@ struct NanoPhotos: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@EnvironmentObject private var nano: NanoState
 	var body: some View {
-		if vm.pictures.isEmpty {
-			NanoEmpty(message: "暂无照片", icon: "photo", isMedia: true)
+		if vm.pictures.isEmpty && vm.loadingPhotos {
+			ProgressView()
+		} else if vm.pictures.isEmpty {
+			NanoEmpty(
+				message: vm.photoAccess == .denied
+					? "照片访问已拒绝" : "暂无照片", icon: "photo",
+				isMedia: true)
 		} else {
 			ScrollViewReader { proxy in
 				ScrollView {
@@ -489,7 +494,7 @@ struct NanoPhotos: View {
 								)
 							} label: {
 								MediaThumbnail(
-									url:
+									resource:
 										vm
 										.pictures[
 											index
@@ -546,7 +551,8 @@ struct NanoPhotoViewer: View {
 		TabView(selection: $nano.photo) {
 			ForEach(vm.pictures.indices, id: \.self) { index in
 				MediaThumbnail(
-					url: vm.pictures[index], fullSize: true
+					resource: vm.pictures[index],
+					fullSize: true
 				).tag(index)
 			}
 		}

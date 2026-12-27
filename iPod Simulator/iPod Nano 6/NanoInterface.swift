@@ -36,9 +36,7 @@ struct NanoInterface: View {
 
 	private func volume(_ delta: Float)
 	{
-		if vm.source == .local {
-			vm.setVolume(vm.current_volume + delta)
-		}
+		vm.adjustVolume(by: delta)
 		volumeVisible = true
 		volumeTask?.cancel()
 		volumeTask = Task {

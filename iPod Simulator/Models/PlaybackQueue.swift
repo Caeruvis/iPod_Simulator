@@ -52,6 +52,7 @@ struct PlaybackQueue: Equatable {
 	var cursor: Int
 	var upcoming: [Int] = []
 	var history: [Int] = []
+	var albumOrder: [Int]?
 
 	var index: Int? {
 		group.indices.indices.contains(cursor)
@@ -73,6 +74,11 @@ struct PlaybackQueue: Equatable {
 		}
 		if repeating == .one && forward {
 			return true
+		}
+		if let albumOrder {
+			return moveInAlbums(
+				albumOrder, forward: forward,
+				repeating: repeating)
 		}
 		if shuffle {
 			if !forward, let previous = history.popLast() {

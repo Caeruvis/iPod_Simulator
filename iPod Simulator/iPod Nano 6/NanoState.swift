@@ -204,6 +204,20 @@ final class NanoState: ObservableObject {
 		alarm = false
 	}
 
+	func photosChanged(
+		from previous: [MediaResource], to images: [MediaResource]
+	)
+	{
+		if let index = images.position(of: photo, in: previous) {
+			photo = index
+		} else {
+			if current == .viewer {
+				back()
+			}
+			photo = min(photo, max(0, images.count - 1))
+		}
+	}
+
 	func showPhoto(_ index: Int, count: Int)
 	{
 		guard (0 ..< count).contains(index) else {

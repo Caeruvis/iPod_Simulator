@@ -9,7 +9,9 @@ import SwiftUI
 
 struct MarqueeText: View {
 	let text: String
-	let font: Font = .title3
+	var font: Font = .title3
+	var height: CGFloat = 30
+	var behavior: MarqueeLayout.Behavior = .characterLimitOrOverflow
 	let speed: CGFloat = 40
 	let delay: Double = 3.0
 	let container_wid: Int = 20
@@ -19,11 +21,12 @@ struct MarqueeText: View {
 
 	var body: some View {
 		GeometryReader { geometry in
-		  TimelineView(.animation) { timeline in
+		  let fits = behavior == .overflowAfterPause && text_width <= geometry.size.width
+		  TimelineView(.animation(paused: fits)) { timeline in
 		    marquee_frame(width: geometry.size.width, at: timeline.date)
 		  }
 		}
-		.frame(height: 30)
+		.frame(height: height)
 		.clipped()
 	}
 
@@ -35,7 +38,7 @@ struct MarqueeText: View {
 			container_width: width,
 			time: max(0, date.timeIntervalSince(began)),
 			speed: speed, delay: delay,
-			character_limit: container_wid, scrollOverflow: true
+			character_limit: container_wid, behavior: behavior
 		)
 		return Group {
 			if layout.needs_scrolling {

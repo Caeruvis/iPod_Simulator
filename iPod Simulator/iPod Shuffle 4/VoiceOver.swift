@@ -1,5 +1,4 @@
 import AVFoundation
-import NaturalLanguage
 
 @MainActor
 protocol ShuffleOutput: AnyObject {
@@ -8,8 +7,8 @@ protocol ShuffleOutput: AnyObject {
 	func stop()
 }
 
-/// At most one cue and one following utterance. Callbacks from an interrupted
-/// utterance must not restore the volume underneath its successor.
+/// All language runs share one volume reduction. An interrupted utterance
+/// cannot release the next announcement's volume or start a stale segment.
 @MainActor
 final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	private lazy var synthesizer: AVSpeechSynthesizer = {
@@ -19,6 +18,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	}()
 	private let sounds = SoundPlayer()
 	private var active: AVSpeechUtterance?
+	private var remaining: ArraySlice<SpeechRun> = []
 	private weak var music: MusicPlayerViewModel?
 	private var timeout: Task<Void, Never>?
 
@@ -51,11 +51,23 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 			stop()
 			return
 		}
-		let utterance = AVSpeechUtterance(string: message)
-		let language =
-			NLLanguageRecognizer.dominantLanguage(for: message)?
-			.rawValue ?? "zh-CN"
-		utterance.voice = AVSpeechSynthesisVoice(language: language)
+		remaining = SpeechRun.split(message)[...]
+		speakNext()
+	}
+
+	private func speakNext()
+	{
+		guard let run = remaining.popFirst() else {
+			stop()
+			return
+		}
+		let utterance = AVSpeechUtterance(string: run.text)
+		let base = run.language.split(separator: "-").first ?? ""
+		utterance.voice =
+			AVSpeechSynthesisVoice(language: run.language)
+			?? AVSpeechSynthesisVoice.speechVoices().first {
+				$0.language.split(separator: "-").first == base
+			}
 		utterance.rate = 0.47
 		active = utterance
 		synthesizer.speak(utterance)
@@ -63,6 +75,7 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 
 	func stop()
 	{
+		remaining = []
 		timeout?.cancel()
 		timeout = nil
 		sounds.stop()
@@ -94,9 +107,13 @@ final class SpeechHelper: NSObject, ShuffleOutput, AVSpeechSynthesizerDelegate {
 	{
 		let id = ObjectIdentifier(utterance)
 		Task { @MainActor [weak self] in
-			if self?.active.map(ObjectIdentifier.init) == id {
-				self?.stop()
+			guard let self,
+				self.active.map(ObjectIdentifier.init) == id
+			else {
+				return
 			}
+			self.active = nil
+			self.speakNext()
 		}
 	}
 }

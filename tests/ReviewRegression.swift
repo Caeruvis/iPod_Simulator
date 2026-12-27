@@ -23,6 +23,7 @@ struct ReviewRegression {
     await test_playback_and_library()
     await test_transitions()
     await test_classic()
+    await test_release_behaviors()
     test_classic_motion()
     test_in_device_preferences()
     await test_shuffle()
@@ -179,6 +180,15 @@ struct ReviewRegression {
     expect(!layout(String(repeating: "中", count: 7), time: 1).needs_scrolling, "CJK limit retained")
     expect(layout(String(repeating: "中", count: 8), time: 1).needs_scrolling, "CJK scrolling retained")
     expect(abs(layout(text, time: 1).fade_fraction - 0.24) < 0.00001, "fade width retained")
+    func classicTitle(width: CGFloat, time: Double) -> MarqueeLayout {
+      MarqueeLayout(text: "没有超出显示范围", text_width: width, character_width: 15,
+                    container_width: 154, time: time, speed: 40, delay: 3,
+                    character_limit: 20, behavior: .overflowAfterPause)
+    }
+    expect(!classicTitle(width: 130, time: 5).needs_scrolling, "a title that fits stays still on Classic")
+    expect(!classicTitle(width: 210, time: 2.99).is_scrolling, "long title starts with three readable seconds")
+    expect(classicTitle(width: 210, time: 4).offset == -40, "then moves at the original speed")
+    expect(classicTitle(width: 210, time: 9.25).offset == 0, "start of the title is visible on the next loop")
   }
 
   static func test_battery() {

@@ -1,34 +1,108 @@
 import SwiftUI
 import MediaPlayer
 
-/// MusicKit uses the device output. Expose Apple's volume control rather than
-/// traversing a hidden MPVolumeView or reporting a fictional per-song gain.
 struct SystemMusicVolume: View {
+	@EnvironmentObject private var vm: MusicPlayerViewModel
+
 	var body: some View {
-		HStack(spacing: 8) {
-			Image(systemName: "speaker.wave.2.fill").font(.caption)
+		HStack(spacing: 6) {
+			Image(systemName: "speaker.fill").font(.caption)
 			#if targetEnvironment(macCatalyst) || targetEnvironment(simulator)
-				Text("请使用系统音量键").font(.caption)
+				TimelineView(.periodic(from: .now, by: 0.2)) {
+					_ in
+					if let level = vm.systemVolume.level {
+						Slider(
+							value: Binding(
+								get: {
+									Double(
+										level
+									)
+								},
+								set: {
+									_ = vm
+										.systemVolume
+										.setLevel(
+											Float(
+												$0
+											)
+										)
+								}
+							), in: 0 ... 1
+						)
+						.accessibilityLabel(
+							"Apple Music 系统音量"
+						)
+						.accessibilityValue(
+							"\(Int((level * 100).rounded()))%"
+						)
+						.accessibilityIdentifier(
+							"music.output")
+					} else {
+						Image(
+							systemName:
+								"speaker.slash"
+						)
+						.accessibilityLabel(
+							"此输出设备不支持调节音量")
+					}
+				}
 			#else
-				SystemVolumeSlider().frame(height: 23)
+				if let output = vm.systemVolume
+					as? DeviceOutputVolume {
+					SystemVolumeSlider(output: output)
+						.frame(height: 26)
+						.accessibilityLabel(
+							"Apple Music 系统音量")
+				}
 			#endif
+			Image(systemName: "speaker.wave.3.fill").font(.caption)
 		}
-		.accessibilityLabel("Apple Music 系统音量")
 	}
 }
 
 #if !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
 	private struct SystemVolumeSlider: UIViewRepresentable {
+		let output: DeviceOutputVolume
+
 		func makeUIView(context: Context) -> MPVolumeView
 		{
-			let volume = MPVolumeView()
-			volume.setVolumeThumbImage(
-				UIImage(systemName: "circle.fill"),
-				for: .highlighted)
-			return volume
+			let view = MPVolumeView()
+			context.coordinator.ready = Task {
+				@MainActor [weak view, weak output] in
+				for _ in 0 ..< 12 {
+					guard !Task.isCancelled, let view,
+						let output
+					else {
+						return
+					}
+					if view.window != nil {
+						if output.attach(view) {
+							return
+						}
+					}
+					try? await Task.sleep(
+						for: .milliseconds(35))
+				}
+			}
+			return view
+		}
+		func updateUIView(_ view: MPVolumeView, context: Context)
+		{
+			if view.window != nil {
+				output.attach(view)
+			}
 		}
 
-		func updateUIView(_ ui_view: MPVolumeView, context: Context)
-		{}
+		final class Coordinator { var ready: Task<Void, Never>? }
+		func makeCoordinator() -> Coordinator
+		{
+			Coordinator()
+		}
+		static func dismantleUIView(
+			_ view: MPVolumeView, coordinator: Coordinator
+		)
+		{
+			coordinator.ready?.cancel()
+		}
 	}
 #endif

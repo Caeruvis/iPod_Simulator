@@ -18,20 +18,25 @@ enum PlaybackLayer: String, CaseIterable {
 	case info = "歌曲信息"
 	case seek = "进度"
 	case volume = "音量"
+	case shuffle = "随机播放"
 	case rating = "评分"
+	case lyrics = "歌词"
 	case details = "详情"
 
-	func next(extended: Bool) -> Self
+	// The Classic only displays a Genius slider if the track has Genius metadata.
+	func next(extended: Bool, lyrics: Bool) -> Self
 	{
 		switch self {
-		case .info:
+		case .info, .volume:
 			.seek
 		case .seek:
-			.volume
-		case .volume:
-			extended ? .rating : .info
+			.shuffle
+		case .shuffle:
+			.rating
 		case .rating:
-			.details
+			lyrics ? .lyrics : (extended ? .details : .info)
+		case .lyrics:
+			extended ? .details : .info
 		case .details:
 			.info
 		}
@@ -91,11 +96,15 @@ enum ClassicSetting: String, CaseIterable {
 final class MenuCase: ObservableObject {
 	@Published private(set) var page = ClassicPage(state: .root)
 	@Published private(set) var layer: PlaybackLayer = .info
+	@Published private(set) var lyricLine = 0
+	private var volumeTimeout: Task<Void, Never>?
+	private var ratingShortcut = false
 	@Published private(set) var navigation_direction:
 		ClassicNavigationDirection = .forward
 	@Published private(set) var fast_scroll_letter: String?
 	@Published private(set) var videoPlayer: AVPlayer?
-	@Published private(set) var current_video: URL?
+	@Published private(set) var current_video: MediaResource?
+	private var loadingVideo: Task<Void, Never>?
 	@Published private(set) var videoControls = false
 	@Published private(set) var videoPlaying = false
 	@Published var showsLibrary = false
@@ -177,7 +186,8 @@ final class MenuCase: ObservableObject {
 		"摇滚": "Rock",
 		"古典": "Classical", "模拟": "Simulated", "歌曲信息": "Song",
 		"进度": "Scrub",
-		"音量": "Volume", "评分": "Rating", "详情": "Details",
+		"已暂停": "Paused", "歌词": "Lyrics", "音量": "Volume", "评分": "Rating",
+		"详情": "Details",
 		"暂无照片": "No Photos",
 		"暂无视频": "No Videos", "暂无歌曲": "No Songs", "暂无内容": "No items",
 		"曲库与媒体": "Library & Media", "机身颜色": "Finish",
@@ -330,7 +340,7 @@ final class MenuCase: ObservableObject {
 		lastStep = .distantPast
 		fastSteps = 0
 		hideLetter()
-		layer = .info
+		resetControls()
 		navigation_direction = direction
 		page = next
 	}
@@ -341,7 +351,7 @@ final class MenuCase: ObservableObject {
 			page.albumOpen = false
 		} else if page.photoOpen {
 			page.photoOpen = false
-		} else if videoPlayer != nil {
+		} else if current_video != nil {
 			stopVideo()
 		} else if let parent = stack.popLast() {
 			transition(to: parent, direction: .backward)
@@ -354,7 +364,27 @@ final class MenuCase: ObservableObject {
 			return
 		}
 		trackID = id
+		resetControls()
+	}
+
+	private func resetControls()
+	{
+		volumeTimeout?.cancel()
 		layer = .info
+		lyricLine = 0
+		ratingShortcut = false
+	}
+
+	private func showVolume()
+	{
+		volumeTimeout?.cancel()
+		layer = .volume
+		volumeTimeout = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(2))
+			if !Task.isCancelled, self?.layer == .volume {
+				self?.layer = .info
+			}
+		}
 	}
 
 	func libraryChanged(_ player: MusicPlayerViewModel)
@@ -379,6 +409,26 @@ final class MenuCase: ObservableObject {
 		if menu_state == .coverflow {
 			page.albumOpen = false
 			page.albumRow = 0
+		}
+		normalize(using: player)
+	}
+
+	func mediaChanged(
+		_ player: MusicPlayerViewModel, previous: [MediaResource],
+		page state: MenuState
+	)
+	{
+		guard menu_state == state else {
+			return
+		}
+		let items = state == .video ? player.videos : player.pictures
+		if let resource = current_video, !items.contains(resource) {
+			stopVideo()
+		}
+		if let next = items.position(of: page.cursor, in: previous) {
+			page.cursor = next
+		} else {
+			page.photoOpen = false
 		}
 		normalize(using: player)
 	}
@@ -440,7 +490,7 @@ final class MenuCase: ObservableObject {
 		if player.playbackError != nil {
 			player.playbackError = nil
 		}
-		trackChanged(player.current_song?.id)
+		trackChanged(player.playbackEntry)
 		switch input {
 		case .menu:
 			back()
@@ -450,6 +500,8 @@ final class MenuCase: ObservableObject {
 		case .holdCenter:
 			if menu_state == .now_playing
 				&& player.current_song != nil {
+				volumeTimeout?.cancel()
+				ratingShortcut = true
 				layer = .rating
 			} else {
 				center(player, preferences: preferences)
@@ -457,7 +509,10 @@ final class MenuCase: ObservableObject {
 		case .rotate(let delta):
 			rotate(delta, player)
 		case .next, .previous, .playPause:
-			if videoPlayer != nil {
+			if current_video != nil {
+				guard videoPlayer != nil else {
+					return
+				}
 				if input == .playPause {
 					toggleVideo()
 				} else {
@@ -476,7 +531,7 @@ final class MenuCase: ObservableObject {
 				player.play_pause()
 			}
 		}
-		trackChanged(player.current_song?.id)
+		trackChanged(player.playbackEntry)
 	}
 
 	private func center(
@@ -495,17 +550,7 @@ final class MenuCase: ObservableObject {
 			case 2:
 				navigate(to: .picture)
 			case 3:
-				guard
-					let start = player.songs.indices
-						.randomElement()
-				else {
-					navigate(to: .songs)
-					return
-				}
-				if player.play_song(at: start) {
-					player.playback_mode = .shuffle
-					navigate(to: .now_playing)
-				}
+				player.shuffleEnabled.toggle()
 			case 4:
 				navigate(to: .now_playing)
 			default:
@@ -539,9 +584,9 @@ final class MenuCase: ObservableObject {
 				} else {
 					showVideoControls()
 				}
-			} else if player.videos.indices.contains(index) {
-				player.pause()
-				startVideo(player.videos[index])
+			} else if current_video == nil
+				&& player.videos.indices.contains(index) {
+				startVideo(player.videos[index], player: player)
 			}
 		default:
 			if case .failed = player.libraryState {
@@ -559,9 +604,16 @@ final class MenuCase: ObservableObject {
 	{
 		switch menu_state {
 		case .now_playing:
-			layer = layer.next(extended: extended)
+			volumeTimeout?.cancel()
+			layer = layer.next(
+				extended: extended || ratingShortcut,
+				lyrics: player.current_song?.lyrics.isEmpty
+					== false)
+			if layer == .info {
+				resetControls()
+			}
 		case .songs:
-			if player.play_song(at: index) {
+			if player.play(player.classicTracks, position: index) {
 				navigate(to: .now_playing)
 			}
 		case .groups(let category):
@@ -606,20 +658,25 @@ final class MenuCase: ObservableObject {
 			switch layer {
 			case .seek:
 				player.stepTime(Double(delta) * 5)
-			case .volume:
-				if player.source == .local {
-					player.setVolume(
-						player.current_volume + Float(
-							delta) * 0.05)
-				}
+			case .volume, .info:
+				showVolume()
+				player.adjustVolume(by: Float(delta) * 0.05)
+			case .shuffle:
+				player.shuffleSetting = player.shuffleSetting
+					.moving(delta)
 			case .rating:
 				player.rate(player.currentRating + delta)
-			case .info, .details:
+			case .lyrics:
+				lyricLine = bounded(
+					lyricLine + delta,
+					count: player.current_song?.lyrics.count
+						?? 0)
+			case .details:
 				break
 			}
 			return
 		}
-		if videoPlayer != nil {
+		if current_video != nil {
 			seekVideo(seconds: Double(delta) * 5)
 			return
 		}
@@ -631,7 +688,7 @@ final class MenuCase: ObservableObject {
 			return
 		}
 		if menu_state == .songs && player.songs.count > 100
-			&& jumpInitial(delta, player.songs) {
+			&& jumpInitial(delta, player) {
 			return
 		}
 		let newIndex = bounded(
@@ -642,8 +699,11 @@ final class MenuCase: ObservableObject {
 		page.cursor = newIndex
 	}
 
-	private func jumpInitial(_ delta: Int, _ songs: [Song]) -> Bool
+	private func jumpInitial(_ delta: Int, _ player: MusicPlayerViewModel)
+		-> Bool
 	{
+		let songs = player.songs
+		let order = player.classicTracks.indices
 		let now = Date()
 		fastSteps =
 			now.timeIntervalSince(lastStep) < 0.13
@@ -655,16 +715,17 @@ final class MenuCase: ObservableObject {
 		func initial(_ index: Int) -> String
 		{
 			String(
-				songs[index].name.trimmingCharacters(
+				songs[order[index]].name.trimmingCharacters(
 					in: .whitespacesAndNewlines
 				).prefix(1)
 			).uppercased()
 		}
 		var index = bounded(page.cursor, count: songs.count)
 		let letter = initial(index)
-		while songs.indices.contains(index + delta)
+		let step = delta.signum()
+		while order.indices.contains(index + step)
 			&& initial(index) == letter {
-			index += delta
+			index += step
 		}
 		if delta < 0 {
 			while index > 0 && initial(index - 1) == initial(index) {
@@ -689,10 +750,41 @@ final class MenuCase: ObservableObject {
 		fast_scroll_letter = nil
 	}
 
-	private func startVideo(_ url: URL)
+	private func startVideo(
+		_ resource: MediaResource, player: MusicPlayerViewModel
+	)
 	{
-		current_video = url
-		videoPlayer = AVPlayer(url: url)
+		current_video = resource
+		switch resource {
+		case .file(let url):
+			playVideo(AVPlayerItem(url: url), player: player)
+		case .asset(let asset, _):
+			loadingVideo = Task { [weak self, weak player] in
+				let item = await PhotoContent.video(asset)
+				guard !Task.isCancelled, let self, let player,
+					self.current_video == resource,
+					self.menu_state == .video,
+					player.videos.contains(resource)
+				else {
+					return
+				}
+				if let item {
+					self.playVideo(item, player: player)
+				} else {
+					self.stopVideo()
+					player.playbackError =
+						"视频载入失败，请检查网络与照片访问权限"
+				}
+			}
+		}
+	}
+
+	private func playVideo(
+		_ item: AVPlayerItem, player: MusicPlayerViewModel
+	)
+	{
+		player.pause()
+		videoPlayer = AVPlayer(playerItem: item)
 		videoPlayer?.play()
 		videoPlaying = true
 		showVideoControls()
@@ -760,6 +852,8 @@ final class MenuCase: ObservableObject {
 
 	func stopVideo()
 	{
+		loadingVideo?.cancel()
+		loadingVideo = nil
 		videoTask?.cancel()
 		videoPlayer?.pause()
 		videoPlayer = nil

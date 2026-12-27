@@ -30,11 +30,30 @@ extension ReviewRegression {
     expect(shuffle.mode == .off && !shuffle.battery.is_active, "off on initial attach")
     shuffle.switchTo(.shuffle)
     expect(shuffle.battery.is_active && vm.shuffleEnabled, "shuffle enables notice immediately")
+    expect(probe.messages.isEmpty && probe.sounds.last == "sn02", "shuffle uses only its original cue")
+    let afterShuffle = probe.sounds
+    shuffle.switchTo(.shuffle)
+    expect(probe.sounds == afterShuffle, "selecting the same mode does not replay its cue")
     shuffle.switchTo(.repeatAll)
     expect(shuffle.battery.is_active && !vm.shuffleEnabled, "repeat keeps notices")
+    expect(probe.sounds == afterShuffle + ["sn03"] && probe.messages.isEmpty && shuffle.lastAnnouncement == nil,
+           "repeat has a distinct cue and never queues mode speech")
     shuffle.switchTo(.off)
-    expect(!shuffle.battery.is_active, "off clears notice")
+    expect(!shuffle.battery.is_active && !probe.playing && probe.messages.isEmpty, "off clears notice and stops output")
+    settings.sounds = false
+    let muted = probe.sounds
+    shuffle.switchTo(.shuffle)
     shuffle.switchTo(.repeatAll)
+    expect(!probe.playing && probe.sounds == muted && probe.messages.isEmpty, "no spoken fallback when cues are disabled")
+    settings.sounds = true
+    settings.voiceOver = false
+    shuffle.switchTo(.shuffle)
+    expect(probe.sounds == muted + ["sn02"] && probe.messages.isEmpty, "cues work with voice disabled")
+    settings.voiceOver = true
+    tap(.voice)
+    shuffle.switchTo(.repeatAll)
+    try? await Task.sleep(for: .milliseconds(425))
+    expect(probe.sounds.last == "sn03" && probe.messages.isEmpty, "switching cancels delayed speech from a pending tap")
     tap(.center)
     expect(probe.messages.last == "没有歌曲", "announce empty library")
     await hold(.voice, 580)
@@ -158,6 +177,28 @@ extension ReviewRegression {
     vm.play_song(at: 2)
     try? await Task.sleep(for: .milliseconds(300))
     expect(vm.is_playing && vm.current_song_index == 2, "leaving during a fade cannot affect another device")
+
+    // Exercise both bundled cues through the production audio route as well as the probe.
+    let real = ShuffleController()
+    let audio = vm.player
+    settings.sounds = true
+    settings.voiceOver = true
+    vm.playback_mode = .repeat_all
+    real.attach(vm, settings: settings)
+    for mode in [ShuffleSwitch.shuffle, .repeatAll] {
+      if mode == .repeatAll { vm.pause() }
+      let time = vm.current_time
+      real.switchTo(mode)
+      expect(vm.is_ducked && real.lastAnnouncement == nil, "mode starts a cue without a spoken message")
+      for _ in 0..<30 where vm.is_ducked { try? await Task.sleep(for: .milliseconds(50)) }
+      try? await Task.sleep(for: .milliseconds(200))
+      expect(!vm.is_ducked && vm.player === audio && abs((audio?.volume ?? 0) - vm.current_volume) < 0.01,
+             "mode cue releases the original player's volume")
+      expect(vm.current_song_index == 2 && (mode == .shuffle
+             ? vm.is_playing && vm.current_time > time : !vm.is_playing && vm.current_time == time),
+             "changing mode preserves playback or pause")
+    }
+    real.detach()
     let battery = BatteryNotice()
     var warnings = 0
     battery.onLow = { warnings += 1 }

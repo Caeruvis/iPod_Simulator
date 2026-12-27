@@ -30,11 +30,16 @@
 
 ### Shuffle 4
 
+- 切到随机或重复时，只播放对应的原始提示音。关闭提示音后换档保持安静，开启语音播报也不会读出模式名。切到 OFF 会停止当前提示并淡出音乐。
 - 单击语音键读出曲名、艺人，双击读电量。按住 **0.5 秒** 听到提示音并进入列表选择。先显示并播报当前列表，再按语音键或下一首轮换，上一首反向选择，中央键确认。**7 秒** 无操作则退出并保留原队列。可分别关闭播报和提示音。
 - 左右键按住 **0.45 秒** 后在本曲内连续快退、快进。短按上一首时，已播放超过 **10 秒** 会回到本曲开头。加减键支持单步和按住连续调节，松开不会补一次短按。
 - 低电量提醒跟随当前档位。提示音使用独立播放器，播报期间会降低本地音乐音量，结束或中断后恢复。
 
 ### nano 6
+
+机身沿用 Shuffle 的银色、侧边渐变和按键高光。轮廓取自 [Apple 第六代 iPod nano 使用手册第 5 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=5) 的正视图。以机身宽度为基准，高度约为 **91.86%**，玻璃宽度约为 **89.42%**，方形触屏边长约为 **71.18%**。屏幕按 [Apple 技术规格](https://support.apple.com/zh-cn/112432) 保持 1∶1。各部件尺寸与触摸区域见 [NanoGeometry.swift](iPod%20Simulator/iPod%20Nano%206/NanoGeometry.swift)。
+
+上方的减号、加号和主页键与各自的金属按键对齐。右上长键沿用模拟器的返回主屏功能。主屏采用[手册第 15 页](https://cdsassets.apple.com/live/6GJYWVAV/user/locale/zh-cn/ma1551_ipod_nano_6thgen_user_guide.pdf#page=15) 的四图标布局，左右滑动翻页，进入应用后再返回会停在原页。
 
 | 主屏 | 应用 | 可用操作 |
 | --- | --- | --- |
@@ -58,6 +63,7 @@
 
 - `Models/MusicPlayerFunction.swift` 负责共享播放状态，`PlaybackQueue.swift` 维护队列和历史。`MediaLibrary.swift` 读取本地文件，`PersonalMusic.swift` 隔离 MusicKit。元数据读取使用 [AVFoundation 异步加载](https://developer.apple.com/documentation/avfoundation/loading-media-data-asynchronously)，状态更新遵循 [Swift 并发与主执行器隔离](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/)。
 - `ClassicNavigation.swift` 根据当前页面解释转盘输入。`ClassicSlide.swift` 计算左右栏、整页和专辑翻面的进度，由 [TimelineView](https://developer.apple.com/documentation/swiftui/timelineview) 刷新。`ShuffleController.swift` 处理按下、松开、取消和列表超时。`NanoState.swift` 保留主屏页码、路径与计时状态。
+- `testNanoTopControls` 检查顶部按键的触摸范围、音量变化和跨级返回，`testNanoFinishes` 检查深色模式下的机身配色。`tests/ShuffleRegression.swift` 分别检查提示音和语音请求，并用实际提示音播放器复测换档时的音量和播放状态。
 - 自动测试要求 Xcode、Python 3、FFmpeg 和 ffprobe。模拟器回归、界面测试使用已启动的模拟器。下列命令在仓库根目录执行，将 `SIMULATOR_UDID` 设为实际设备标识。
 
 ```sh

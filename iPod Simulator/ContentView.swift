@@ -100,26 +100,22 @@ struct ContentView: View {
 	private func fittedDevice(in available: CGSize) -> some View
 	{
 		let size: CGSize
-		let maximumScale: CGFloat
 		switch settings.device {
 		case .classic:
 			size = iPodClassic.size
-			maximumScale = 1
 		case .shuffle:
 			size = iPodShuffle.size
-			maximumScale = 1
 		case .nano:
-			size = CGSize(width: 340, height: 360)
-			maximumScale = 1.16
+			size = NanoGeometry.size
 		}
 		let horizontalMargin: CGFloat =
-			settings.device == .shuffle ? 0 : 24
+			settings.device == .classic ? 24 : 0
 		let verticalMargin: CGFloat =
 			settings.device == .shuffle ? 166 : 114
 		let scale = max(
 			0.1,
 			min(
-				maximumScale,
+				1,
 				(available.width - horizontalMargin)
 					/ size.width,
 				(available.height - verticalMargin)

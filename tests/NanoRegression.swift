@@ -16,7 +16,33 @@ import SwiftUI
 }
 
 extension ReviewRegression {
+  private static func testNanoGeometry() {
+    typealias Layout = NanoGeometry
+    let body = CGRect(origin: .zero, size: Layout.body)
+    let glass = Layout.glass
+    let screen = CGRect(x: Layout.screenCenter.x - Layout.screenSide / 2,
+                        y: Layout.screenCenter.y - Layout.screenSide / 2,
+                        width: Layout.screenSide, height: Layout.screenSide)
+    // The printed front view is 0.07 mm taller than the nominal 37.5 mm at a width of 40.9 mm.
+    expect(abs(body.height / body.width - 97.701 / 106.358) < 0.00001, "matches the measured front elevation")
+    expect(abs(body.height * 40.9 / body.width - 37.5) < 0.1, "within a tenth of a millimeter of the physical case")
+    expect(abs(glass.width / body.width - 0.894) < 0.001 && body.contains(glass), "inset rounded glass")
+    expect(abs(screen.width / body.width - 0.712) < 0.001 && glass.contains(screen), "guide's square display")
+    expect(abs(screen.midX - body.midX) < 0.5 && abs(screen.midY - body.midY) < 0.5, "centered LCD")
+    let keys = Layout.Key.allCases
+    for (key, center) in zip(keys, [0.066, 0.284, 0.871]) {
+      let cap = key.cap
+      let target = key.target
+      expect(abs(cap.midX / body.width - center) < 0.001 && cap.maxY == 0, "cap on its measured centerline")
+      expect(abs(cap.width / body.width - (key == .home ? 0.215 : 0.089)) < 0.001 && cap.height < 3.1,
+             "shallow cap, wider on the right")
+      expect(target.width >= 44 && target.height >= 44 && target.contains(cap), "control covers the thin cap")
+      expect(keys.filter { $0 != key }.allSatisfy { !$0.target.intersects(target) }, "independent targets")
+    }
+  }
+
   @MainActor static func test_nano_and_preferences() async {
+    testNanoGeometry()
     let suite = "local.ipod.regression." + UUID().uuidString
     let store = UserDefaults(suiteName: suite)!
     defer { store.removePersistentDomain(forName: suite) }

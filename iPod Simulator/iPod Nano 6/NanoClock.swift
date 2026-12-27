@@ -39,9 +39,28 @@ struct AnalogFace: View {
 				let hour = tick.isMultiple(of: 5)
 				mark(
 					Double(tick) / 60,
-					start: hour ? 0.8 : 0.9, end: 0.94,
-					width: hour ? 1.8 : 0.6,
+					start: hour ? 0.86 : 0.92, end: 0.96,
+					width: hour
+						? radius * 0.029
+						: radius * 0.013,
 					color: hour ? .black : .gray)
+			}
+			for hour in 1 ... 12 {
+				let angle = Double(hour) * .pi / 6
+				let label = Text(String(hour))
+					.font(
+						.system(
+							size: radius * 0.25,
+							weight: .semibold)
+					)
+					.foregroundColor(.black)
+				context.draw(
+					label,
+					at: CGPoint(
+						x: center.x + radius * 0.68
+							* sin(angle),
+						y: center.y - radius * 0.68
+							* cos(angle)))
 			}
 			let components = Calendar.current.dateComponents(
 				[.hour, .minute, .second], from: date)

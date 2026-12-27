@@ -4,12 +4,13 @@ import XCTest
 final class DeviceInteractions: XCTestCase {
     private let app = XCUIApplication()
 
-    private func launch(_ device: String = "iPod Classic", testLibrary: Bool = false) {
+    private func launch(_ device: String = "iPod Classic", testLibrary: Bool = false, dark: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-app.device", device, "-app.sounds", "NO", "-app.voiceOver", "NO",
                                "-app.haptics", "NO", "-play.shuffle", "NO", "-play.repeat", "全部",
                                "-classic.english", "NO", "-classic.extended", "NO"]
         if testLibrary { app.launchArguments.append("--test-merged-library") }
+        if dark { app.launchArguments += ["-app.appearance", "深色"] }
         app.launch()
         XCTAssertTrue(element("app.settings").waitForExistence(timeout: 10))
     }
@@ -22,8 +23,8 @@ final class DeviceInteractions: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
-    private func capture(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+    private func capture(_ name: String, from source: XCUIElement? = nil) {
+        let shot = XCTAttachment(screenshot: (source ?? app).screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -304,6 +305,8 @@ final class DeviceInteractions: XCTestCase {
         require("nano.app.music")
         pause()
         capture("nano-home")
+        require("nano.device")
+        capture("nano-front", from: element("nano.device"))
         tap("nano.app.clock")
         require("nano.title", "时钟")
         capture("nano-clock")
@@ -357,6 +360,83 @@ final class DeviceInteractions: XCTestCase {
         require("nano.app.memos")
         device("classic")
         require("classic.wheel")
+    }
+
+    func testNanoTopControls() {
+        launch("iPod nano 6")
+        require("nano.app.music")
+        for key in ["minus", "plus", "home"] {
+            require("nano." + key)
+            let button = element("nano." + key)
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        }
+        tap("nano.minus")
+        require("nano.volume")
+        let quiet = element("nano.volume").value as? String ?? ""
+        XCTAssertTrue(quiet.contains("%"), "Volume feedback: \(quiet)")
+        tap("nano.plus")
+        require("nano.volume")
+        let louder = element("nano.volume").value as? String ?? ""
+        XCTAssertEqual(Int(louder.dropLast()), Int(quiet.dropLast()).map { $0 + 5 })
+        capture("nano-volume")
+        tap("nano.home")
+        XCTAssertFalse(element("nano.volume").exists)
+        tap("nano.app.music")
+        require("nano.title", "音乐")
+        tap("nano.home")
+        require("nano.app.music")
+        element("nano.app.music").swipeLeft()
+        require("nano.app.fitness")
+        tap("nano.app.fitness")
+        tap("nano.fitness.history")
+        require("nano.title", "运动记录")
+        tap("nano.home")
+        require("nano.app.fitness")
+        XCTAssertFalse(element("nano.title").exists)
+        element("nano.app.fitness").swipeLeft()
+        require("nano.app.memos")
+        pause()
+        capture("nano-page-three")
+        element("nano.app.memos").swipeRight()
+        require("nano.app.settings")
+        if min(app.frame.width, app.frame.height) >= 700 {
+            let original = XCUIDevice.shared.orientation
+            defer {
+                XCUIDevice.shared.orientation = original == .unknown ? .portrait : original
+                pause(0.6)
+            }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            pause(0.7)
+            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            let shell = element("nano.device")
+            XCTAssertTrue(app.frame.contains(shell.frame))
+            XCTAssertEqual(shell.frame.midX, app.frame.midX, accuracy: 4)
+            tap("nano.app.radio")
+            tap("nano.home")
+            require("nano.app.radio")
+            capture("nano-landscape", from: shell)
+        }
+    }
+
+    func testNanoFinishes() {
+        launch("iPod nano 6", dark: true)
+        require("nano.app.clock")
+        element("nano.app.clock").swipeLeft()
+        tap("nano.app.settings")
+        let finish = element("nano.settings.finish")
+        require("nano.settings.finish")
+        let silver = finish.value as? String
+        XCTAssertEqual(silver, "银色")
+        for (expected, name) in [("石墨", "graphite"), ("海蓝", "blue"), ("玫红", "rose"), ("银色", "silver")] {
+            finish.tap()
+            XCTAssertEqual(finish.value as? String, expected)
+            capture("nano-" + name)
+        }
+        tap("nano.home")
+        require("nano.app.radio")
+        XCTAssertFalse(element("nano.title").exists)
     }
 
     func testNanoWorldClockAndTimers() {

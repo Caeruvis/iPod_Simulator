@@ -121,10 +121,10 @@ final class ShuffleController: ObservableObject {
 			vm.fade_out_and_stop()
 		case .shuffle:
 			vm.playback_mode = .shuffle
-			announce("随机播放", cue: "sn02")
+			announce(nil, cue: "sn02")
 		case .repeatAll:
 			vm.playback_mode = .repeat_all
-			announce("重复播放", cue: "sn03")
+			announce(nil, cue: "sn03")
 		}
 	}
 

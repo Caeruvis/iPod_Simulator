@@ -64,7 +64,7 @@ def main():
         sources.extend(app / 'iPod Shuffle 4' / file for file in [
             'ShuffleController.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])
         sources.extend(app / 'iPod Nano 6' / file for file in [
-            'NanoState.swift', 'NanoServices.swift', 'VoiceMemos.swift'])
+            'NanoState.swift', 'NanoGeometry.swift', 'NanoServices.swift', 'VoiceMemos.swift'])
         run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
             'sine=frequency=640:duration=1.5', '-af', 'volume=0.01', '-c:a', 'aac', str(bundle / 'memo.m4a'))
         for cue in ('sn00', 'sn01', 'sn02', 'sn03', 'sn06', 'sn07', 'en00'):

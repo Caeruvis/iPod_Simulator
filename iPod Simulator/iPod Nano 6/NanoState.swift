@@ -14,31 +14,6 @@ enum NanoApp: String, CaseIterable, Identifiable {
 	case memos = "语音备忘录"
 
 	var id: String { rawValue }
-
-	var icon: String {
-		switch self {
-		case .music:
-			"music.note"
-		case .playing:
-			"play.fill"
-		case .clock:
-			"clock.fill"
-		case .photos:
-			"photo.on.rectangle.angled"
-		case .settings:
-			"gearshape.fill"
-		case .radio:
-			"radio.fill"
-		case .fitness:
-			"figure.run"
-		case .genius:
-			"atom"
-		case .podcasts:
-			"dot.radiowaves.left.and.right"
-		case .memos:
-			"waveform"
-		}
-	}
 }
 
 enum NanoPage: Hashable {

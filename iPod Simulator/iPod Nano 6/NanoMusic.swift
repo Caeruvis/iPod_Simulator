@@ -26,18 +26,18 @@ struct NanoRow: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text(title).font(
 						.system(
-							size: 15,
+							size: 16,
 							weight: .medium))
 					if let subtitle {
 						Text(subtitle).font(
-							.system(size: 11)
+							.system(size: 12)
 						).foregroundStyle(.secondary)
 					}
 				}
 				.lineLimit(1)
 				Spacer(minLength: 4)
 				if let value {
-					Text(value).font(.system(size: 13))
+					Text(value).font(.system(size: 14))
 						.foregroundStyle(.cyan)
 				} else {
 					Image(systemName: "chevron.right").font(
@@ -448,6 +448,8 @@ struct NanoSettings: View {
 								% finishes.count
 						]
 				}
+				.accessibilityIdentifier("nano.settings.finish")
+				.accessibilityValue(settings.finish.rawValue)
 				Text("iPod nano 6 · \(vm.source.rawValue)")
 					.font(.caption).foregroundStyle(
 						.secondary

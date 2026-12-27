@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension ShellFinish {
-	/// Classic and Shuffle use the original Silver asset, independent of nano.
-	var caseColor: Color { self == .silver ? Color(.silver) : color }
-}
-
 struct iPodClassic: View {
 	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@EnvironmentObject private var menu: MenuCase

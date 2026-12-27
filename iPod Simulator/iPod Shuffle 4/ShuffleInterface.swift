@@ -148,55 +148,15 @@ struct iPodShuffle: View {
 
 	private var switch_surface: some View {
 		Rectangle()
-			.fill(
-				LinearGradient(
-					gradient: Gradient(stops: [
-						.init(
-							color: settings.finish
-								.caseColor,
-							location: 0),
-						.init(
-							color: .white,
-							location: 0.48),
-						.init(
-							color: .white,
-							location: 0.52),
-						.init(
-							color: settings.finish
-								.caseColor,
-							location: 1)
-					]), startPoint: .leading,
-					endPoint: .trailing
-				)
-			)
+			.fill(settings.finish.keySurface)
 			.frame(width: 25, height: 5)
 	}
 
 	private var case_surface: some View {
 		Rectangle()
-			.fill(
-				LinearGradient(
-					gradient: Gradient(stops: [
-						.init(
-							color: .gray,
-							location: 0),
-						.init(
-							color: settings.finish
-								.caseColor,
-							location: 0.08),
-						.init(
-							color: settings.finish
-								.caseColor,
-							location: 0.92),
-						.init(
-							color: .gray,
-							location: 1)
-					]), startPoint: .leading,
-					endPoint: .trailing
-				)
-			)
+			.fill(settings.finish.caseSurface)
 			.frame(width: 327, height: 300)
-			.shadow(radius: 5, x: 0, y: 0)
+			.shadow(radius: 5)
 	}
 
 	private var wheel_surface: some View {

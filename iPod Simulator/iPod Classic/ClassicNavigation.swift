@@ -2,7 +2,8 @@ import AVFoundation
 import SwiftUI
 
 enum MenuState: Hashable {
-	case root, music, songs, now_playing, video, picture, coverflow
+	case root, music, songs, shuffleSongs, now_playing, video, picture,
+		coverflow
 	case groups(MusicCategory)
 	case tracks(TrackGroup)
 	case settings, about
@@ -163,6 +164,10 @@ final class MenuCase: ObservableObject {
 			.map(label)
 	}
 
+	var shuffle_items: [String] {
+		["开启", "关闭"].map(label)
+	}
+
 	func label(_ value: String) -> String
 	{
 		guard english else {
@@ -182,7 +187,8 @@ final class MenuCase: ObservableObject {
 		"重复": "Repeat", "背光": "Backlight", "均衡器": "EQ",
 		"音量限制": "Volume Limit",
 		"语言": "Language", "关于本机": "About", "评分与详情": "Rating & Details",
-		"开启": "On", "关闭": "Off", "全部": "All", "单曲": "One", "流行": "Pop",
+		"当前设置": "Current setting", "开启": "On", "关闭": "Off", "全部": "All",
+		"单曲": "One", "流行": "Pop",
 		"摇滚": "Rock",
 		"古典": "Classical", "模拟": "Simulated", "歌曲信息": "Song",
 		"进度": "Scrub",
@@ -210,6 +216,8 @@ final class MenuCase: ObservableObject {
 			label("音乐")
 		case .songs:
 			label("歌曲")
+		case .shuffleSongs:
+			label("随机播放")
 		case .now_playing:
 			label("正在播放")
 		case .video:
@@ -324,13 +332,15 @@ final class MenuCase: ObservableObject {
 		}
 	}
 
-	func navigate(to state: MenuState)
+	func navigate(to state: MenuState, cursor: Int = 0)
 	{
 		guard state != menu_state else {
 			return
 		}
 		stack.append(page)
-		transition(to: ClassicPage(state: state), direction: .forward)
+		transition(
+			to: ClassicPage(state: state, cursor: cursor),
+			direction: .forward)
 	}
 
 	private func transition(
@@ -458,6 +468,8 @@ final class MenuCase: ObservableObject {
 			root_items.count
 		case .music:
 			music_items.count
+		case .shuffleSongs:
+			shuffle_items.count
 		case .songs:
 			player.songs.count
 		case .coverflow:
@@ -550,7 +562,9 @@ final class MenuCase: ObservableObject {
 			case 2:
 				navigate(to: .picture)
 			case 3:
-				player.shuffleEnabled.toggle()
+				navigate(
+					to: .shuffleSongs,
+					cursor: player.shuffleEnabled ? 0 : 1)
 			case 4:
 				navigate(to: .now_playing)
 			default:
@@ -566,6 +580,12 @@ final class MenuCase: ObservableObject {
 					to: .groups(
 						MusicCategory.allCases[
 							index - 2]))
+			}
+		case .shuffleSongs:
+			// Confirming an already enabled mode must preserve album order.
+			let enabled = index == 0
+			if enabled != player.shuffleEnabled {
+				player.shuffleEnabled = enabled
 			}
 		case .settings:
 			changeSetting(

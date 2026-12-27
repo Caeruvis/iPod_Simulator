@@ -29,7 +29,7 @@
 ### Classic
 
 - **音乐 → 歌曲** 按当前地区的自然顺序排列歌名，数字按数值比较。同名时先看艺人，再保留原顺序。选歌和后续播放使用屏幕上的顺序。专辑按碟号及曲号、播放列表按所选顺序播放。
-- 根菜单的 **随机播放歌曲** 是开关。中心键切换开关并留在原行，正在播放的歌曲、进度和暂停状态保持不变。后续曲目按新模式播放。
+- 从根菜单进入 **随机播放歌曲**，左栏上方是「开启」，下方是「关闭」，右栏保留封面预览。蓝色高亮跟随转轮，勾号标记当前设置。按中心键确认，按 MENU 返回原来的菜单行。只移动高亮不会改变设置，确认后保留当前歌曲、进度和播放或暂停状态。
 - **正在播放** 按 [Apple 使用手册第 24–26 页](https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf#page=24) 和 [CNET 实机近景](https://www.youtube.com/watch?v=K1bIbxgcF-4&t=59s) 排布。封面及倒影在左，曲名、艺人、专辑、星级和队列位置在右。超出宽度的歌名先停留 **3 秒** 再滚动。默认转轮调音量，每格 **5%**，停转后恢复时间条。
 - 短按中心键依次切换 **进度 → 随机播放 → 评分 → 歌词（有内嵌歌词时）→ 歌曲信息**。进度每格 **5 秒**，暂停时定位仍暂停。随机可选关闭、歌曲或专辑。评分为本地 **0 至 5 星**。歌词来自本地文件，转轮逐行浏览。没有 Genius 数据时跳过该选项。长按中心键 **0.5 秒** 可直接评分，机内打开「评分与详情」后循环中还会显示详情。
 - **Cover Flow** 里转动选择专辑，中心键打开曲目，再转动选择并确认。播放列表、艺人、专辑、类型、作曲者、有声读物、Podcast 都按所选分组建立队列。
@@ -86,7 +86,7 @@ python3 tools/run-ui-regressions.py --device "$SIMULATOR_UDID" --media
 python3 tools/format-swift.py --check
 ```
 
-**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测选歌路径。`--media --only testMergedMusicLibrary` 在临时工程中用合成的 MusicKit 元数据模拟授权，验证三首歌合为一张封面、翻面选歌、跨碟切歌及返回。测试服务只放进临时工程。可用 `--media --only testAutoAdvanceAndOutput` 复测标题排序、自动切歌和三款机型的音量操作，用 `--media --only testClassicLyricsAndLongTitle` 验证有无内嵌歌词的中心键顺序。标准测试使用可控的照片授权和系统音量替身，不读取个人相册或修改系统音量。
+**界面测试** 由 `Interaction Tests` 方案执行。脚本使用独立应用标识和临时工程，结束后卸载该次测试应用及测试运行器。默认在 `work/ui/` 留下 Xcode 测试报告，可通过 `--work` 指定其他目录。`--media` 生成低音量测试信号、内嵌封面、同名曲目、损坏音频、播客、照片和短视频。`--only testClassicNavigation` 可单独复测选歌路径，`--only testRootShufflePage` 可复测随机播放子页的进入、选择、确认和返回。`--media --only testMergedMusicLibrary` 在临时工程中用合成的 MusicKit 元数据模拟授权，验证三首歌合为一张封面、翻面选歌、跨碟切歌及返回。测试服务只放进临时工程。可用 `--media --only testAutoAdvanceAndOutput` 复测标题排序、自动切歌和三款机型的音量操作，用 `--media --only testClassicLyricsAndLongTitle` 验证有无内嵌歌词的中心键顺序。标准测试使用可控的照片授权和系统音量替身，不读取个人相册或修改系统音量。
 
 **人工验收** 仍需在实际授权的设备上检查 Apple Music 读取与播放、真实外放与语音、实体触感、运动计步以及[麦克风录音](https://developer.apple.com/documentation/avfaudio/avaudiorecorder)。自动测试对账号授权和传感器数据使用可控的测试输入。
 

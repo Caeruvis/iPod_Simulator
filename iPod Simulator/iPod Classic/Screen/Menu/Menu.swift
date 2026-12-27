@@ -176,20 +176,30 @@ struct MainMenuView: View {
 	private func leftMenu(_ page: ClassicPage) -> some View
 	{
 		let items =
-			page.state == .music
-			? menu.music_items : menu.root_items
+			switch page.state {
+			case .music:
+				menu.music_items
+			case .shuffleSongs:
+				menu.shuffle_items
+			default:
+				menu.root_items
+			}
 		return VStack(alignment: .leading, spacing: 0) {
 			TopBarView(
 				current_menu_title: menu.title(for: page.state))
 			ClassicRows(count: items.count, page: page) { index in
+				let checked =
+					page.state == .shuffleSongs
+					? vm.shuffleEnabled == (index == 0)
+					: nil
 				ClassicLabel(
 					title: items[index],
-					value: page.state == .root && index == 3
-						? menu.label(
-							vm.shuffleEnabled
-								? "开启" : "关闭")
-						: nil,
-					selected: index == page.cursor)
+					selected: index == page.cursor,
+					checked: checked
+				)
+				.accessibilityValue(
+					checked == true
+						? menu.label("当前设置") : "")
 			}
 		}
 		.frame(width: 144, height: 216)
@@ -198,6 +208,9 @@ struct MainMenuView: View {
 
 	private func previewKind(_ page: ClassicPage) -> ClassicPreviewKind
 	{
+		if page.state == .shuffleSongs {
+			return .shuffle
+		}
 		guard page.state == .root else {
 			return .music
 		}
@@ -371,13 +384,19 @@ struct ClassicLabel: View {
 	let title: String
 	var value: String? = nil
 	let selected: Bool
+	var checked: Bool? = nil
 
 	var body: some View {
 		HStack {
 			Text(title).font(.custom("MyriadPro-Regular", size: 15))
 				.lineLimit(1).minimumScaleFactor(0.83)
 			Spacer(minLength: 2)
-			if let value {
+			if let checked {
+				if checked {
+					Image(systemName: "checkmark")
+						.accessibilityHidden(true)
+				}
+			} else if let value {
 				Text(value).font(.system(size: 13)).lineLimit(1)
 			} else if selected {
 				Image(systemName: "chevron.right")

@@ -16,6 +16,13 @@ extension ReviewRegression {
       send(.menu)
       expect(menu.menu_state == .root && menu.selected_index == cursor, "empty media returns")
     }
+    send(.rotate(1)); send(.center)
+    menu.english = true
+    expect(menu.title == "Shuffle" && menu.shuffle_items == ["On", "Off"], "shuffle choices follow the menu language")
+    menu.english = false
+    send(.rotate(-1)); send(.center)
+    expect(vm.shuffleEnabled && !vm.hasSelection && !vm.is_playing, "shuffle works without a library")
+    send(.rotate(1)); send(.center); send(.menu); send(.rotate(-1))
     let picture = URL(fileURLWithPath: "/one.jpg")
     vm.install(LibrarySnapshot(songs: Array(songs().prefix(3)), pictures: [picture], videos: [picture]), source: .local)
     send(.center); send(.rotate(1)); send(.rotate(-1)); send(.center)
@@ -74,7 +81,12 @@ extension ReviewRegression {
     expect(menu.menu_state == .music && menu.selected_index == 1, "restore songs item")
     send(.menu)
     expect(menu.menu_state == .root && menu.selected_index == 0, "restore music item")
-    send(.rotate(4)); send(.center); send(.center)
+    send(.rotate(3)); send(.center); send(.rotate(-1)); send(.center)
+    expect(vm.shuffleEnabled && vm.player === third && vm.is_playing && vm.current_song_index == 2,
+           "shuffle confirmation keeps local playback running")
+    send(.rotate(1)); send(.center); send(.menu)
+    expect(menu.selected_index == 3 && !vm.shuffleEnabled && vm.player === third, "return without a restart")
+    send(.rotate(1)); send(.center); send(.center)
     expect(menu.layer == .seek && vm.player === third, "root now playing owns center")
     send(.menu); send(.rotate(-4)); send(.center); send(.center)
     let index = vm.albums.firstIndex { $0.name == "Shared" }!

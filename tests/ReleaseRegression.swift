@@ -104,8 +104,21 @@ extension ReviewRegression {
     let menu = MenuCase(defaults: nil)
     func send(_ command: WheelInput) { menu.handle(command, player: vm) }
     send(.rotate(3)); send(.center)
-    expect(vm.shuffleEnabled && menu.menu_state == .root && !vm.is_playing && !vm.hasSelection, "idle shuffle is a switch")
-    send(.center); send(.rotate(-3))
+    expect(menu.menu_state == .shuffleSongs && menu.title == "随机播放" && menu.shuffle_items == ["开启", "关闭"],
+           "Shuffle Songs opens a separate two-row menu")
+    expect(menu.selected_index == 1 && !vm.shuffleEnabled && !vm.hasSelection, "entering highlights Off without playback")
+    send(.rotate(-5))
+    expect(menu.selected_index == 0 && !vm.shuffleEnabled, "browsing On does not apply it")
+    send(.menu)
+    expect(menu.menu_state == .root && menu.selected_index == 3 && !vm.shuffleEnabled, "MENU restores Shuffle Songs without changes")
+    send(.center); send(.rotate(-1)); send(.center)
+    expect(menu.menu_state == .shuffleSongs && vm.shuffleEnabled && !vm.is_playing && !vm.hasSelection,
+           "confirming On stays in the submenu without choosing a song")
+    send(.menu); send(.center)
+    expect(menu.selected_index == 0 && vm.shuffleEnabled, "reopening highlights the confirmed mode")
+    send(.rotate(5)); send(.center)
+    expect(menu.selected_index == 1 && !vm.shuffleEnabled, "second row confirms Off")
+    send(.menu); send(.rotate(-3))
     send(.center); send(.rotate(1)); send(.center); send(.rotate(1)); send(.center)
     await vm.waitForPlayback()
     expect(apple.prepared == ["First","Second","Third"] && vm.current_song_index == 2 && vm.queue.cursor == 1,
@@ -128,16 +141,23 @@ extension ReviewRegression {
     send(.menu); send(.menu); send(.rotate(3))
     vm.pause()
     let retained = vm.queue
+    send(.center); send(.rotate(-1))
+    expect(!apple.shuffle && vm.queue == retained && vm.current_time == 0.12, "preview leaves MusicKit unchanged")
     send(.center)
     expect(vm.queue == retained && !vm.is_playing && vm.current_time == 0.12 && apple.shuffle,
            "shuffle on preserves queue, position and pause")
-    send(.center)
+    send(.rotate(1)); send(.center)
     expect(!vm.shuffleEnabled && !apple.shuffle && !vm.is_playing && vm.queue == retained,
            "shuffle off leaves the same paused song")
     vm.shuffleSetting = .albums
     expect(apple.albumOrder == [2, 0, 1] && !apple.shuffle, "album shuffle preserves disc order in MusicKit")
-    vm.shuffleSetting = .off
-    expect(apple.albumOrder == nil, "leaving album shuffle restores queue")
+    send(.menu); send(.center)
+    expect(menu.selected_index == 0, "an active album shuffle also opens on On")
+    send(.center)
+    expect(vm.shuffleSetting == .albums && apple.albumOrder == [2, 0, 1], "confirming On preserves album shuffle")
+    send(.rotate(1)); send(.center); send(.menu)
+    expect(apple.albumOrder == nil && vm.shuffleSetting == .off && menu.selected_index == 3,
+           "confirming Off restores queue and MENU restores the root cursor")
     let prefs = AppPreferences(defaults: nil)
     prefs.sounds = false
     let shuffle = ShuffleController(output: OutputProbe())

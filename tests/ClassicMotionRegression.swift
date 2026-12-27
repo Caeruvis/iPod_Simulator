@@ -15,6 +15,11 @@ extension ReviewRegression {
     let new = left.position(of: .music, at: left.end / 2)
     expect(old.left == -72 && new.left == 72 && old.preview == 0 && new.preview == 0,
            "only the left pane changes between split menus")
+    let shuffle = ClassicFrame(page: ClassicPage(state: .shuffleSongs, cursor: 1))
+    let choices = ClassicSlide(from: root, to: shuffle, direction: .forward, now: 0)
+    let incoming = choices.position(of: .shuffleSongs, at: choices.end / 2)
+    expect(shuffle.split && incoming.left == 72 && incoming.preview == 0 && choices.duration == left.duration,
+           "Shuffle Songs uses the same left-pane slide and stationary preview as Music")
     let list = ClassicSlide(from: songs, to: music, direction: .backward, now: 0)
     let early = list.position(of: .music, at: list.end / 4)
     let late = list.position(of: .music, at: list.end * 0.75)
@@ -28,7 +33,7 @@ extension ReviewRegression {
     let mid = split.position(of: .music, at: split.end / 2)
     expect(mid.left == -72 && mid.preview == 72 && mid.full == 0 && mid.coverInBackground,
            "the two panes expose an already centered Cover Flow")
-    for move in [left, list, full, split] {
+    for move in [left, choices, list, full, split] {
       let reverse: ClassicNavigationDirection = move.direction == .forward ? .backward : .forward
       let matches = (0...20).allSatisfy { tick in
         let now = move.duration * Double(tick) / 20

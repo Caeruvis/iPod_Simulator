@@ -498,6 +498,54 @@ final class DeviceInteractions: XCTestCase {
         require("nano.app.clock")
     }
 
+    func testRootShufflePage() {
+        launch()
+        rotate(3)
+        func rootRow() {
+            require("classic.title", "iPod")
+            let entry = element("classic.row.3")
+            XCTAssertTrue(entry.isSelected)
+            XCTAssertTrue(entry.label.contains("随机播放歌曲"))
+            XCTAssertFalse(entry.label.contains("开启") || entry.label.contains("关闭"))
+        }
+        func openChoices(selected index: Int) {
+            press()
+            require("classic.title", "随机播放")
+            let on = element("classic.row.0")
+            let off = element("classic.row.1")
+            require("classic.row.0", "开启")
+            require("classic.row.1", "关闭")
+            XCTAssertLessThan(on.frame.midY, off.frame.midY)
+            XCTAssertFalse(element("classic.row.2").exists)
+            XCTAssertTrue(element("classic.row.\(index)").isSelected)
+            XCTAssertEqual(element("classic.row.\(index)").value as? String, "当前设置")
+        }
+        rootRow()
+        capture("root-shuffle-entry")
+        openChoices(selected: 1)
+        capture("root-shuffle-off")
+        rotate(-1)
+        XCTAssertTrue(element("classic.row.0").isSelected)
+        XCTAssertEqual(element("classic.row.1").value as? String, "当前设置")
+        capture("root-shuffle-preview")
+        menu()
+        rootRow()
+        openChoices(selected: 1)
+        rotate(-1); press()
+        require("classic.title", "随机播放")
+        XCTAssertEqual(element("classic.row.0").value as? String, "当前设置")
+        capture("root-shuffle-on")
+        menu()
+        rootRow()
+        openChoices(selected: 0)
+        rotate(1); press()
+        menu()
+        rootRow()
+        openChoices(selected: 1)
+        menu()
+        rootRow()
+    }
+
     #if MEDIA_FIXTURES
     func testNanoGeniusAndPodcast() {
         launch("iPod nano 6")
@@ -590,20 +638,6 @@ final class DeviceInteractions: XCTestCase {
         require("classic.track", "Second")
         wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.65)
         require("classic.rating", "0 / 5")
-    }
-
-    func testRootShuffleToggle() {
-        launch()
-        rotate(3)
-        XCTAssertTrue(element("classic.row.3").label.contains("关闭"))
-        press()
-        require("classic.title", "iPod")
-        XCTAssertTrue(element("classic.row.3").label.contains("开启"))
-        capture("root-shuffle-on")
-        press()
-        XCTAssertTrue(element("classic.row.3").label.contains("关闭"))
-        XCTAssertTrue(element("classic.row.3").isSelected)
-        capture("root-shuffle-off")
     }
 
     func testAutoAdvanceAndOutput() {

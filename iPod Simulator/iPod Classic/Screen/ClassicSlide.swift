@@ -6,7 +6,9 @@ struct ClassicFrame: Equatable {
 	var layer: PlaybackLayer = .info
 
 	var state: MenuState { page.state }
-	var split: Bool { state == .root || state == .music }
+	var split: Bool {
+		state == .root || state == .music || state == .shuffleSongs
+	}
 }
 
 /// Offsets in the Classic's 288 × 216 LCD. The wheel can change the logical

@@ -1,118 +1,53 @@
-//
-//  Allsongs.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/9/9.
-//
-
 import SwiftUI
 
 struct Allsongs: View {
-	@EnvironmentObject var vm: MusicPlayerViewModel
-	@EnvironmentObject var serial: Index
-	@EnvironmentObject var menu_case: MenuCase
-	@EnvironmentObject var menu_controller: MenuController
+	@EnvironmentObject private var vm: MusicPlayerViewModel
+	let group: TrackGroup
+	let page: ClassicPage
 
 	var body: some View {
-		ScrollViewReader { proxy in
-			ScrollView {
-				LazyVStack(alignment: .leading, spacing: 0) {
-					ForEach(
-						Array(vm.songs.enumerated()),
-						id: \.offset
-					) { index, song in
-						SongRowView(
-							song: song,
-							is_selected: index
-								== serial
-								.selected_index
-						) {
-							serial.selected_index =
-								index
-						}
-						.id(index)
-					}
-				}
-			}
-			.scrollIndicators(.hidden)
-			.onChange(of: serial.selected_index) {
-				_, selected_index in
-				withAnimation(.linear(duration: 0.1)) {
-					proxy.scrollTo(
-						selected_index, anchor: .center)
+		if group.indices.isEmpty {
+			ClassicEmpty()
+		} else {
+			ClassicRows(count: group.indices.count, page: page) {
+				row in
+				let index = group.indices[row]
+				if vm.songs.indices.contains(index) {
+					SongRowView(
+						song: vm.songs[index],
+						selected: row == page.cursor,
+						playing: index
+							== vm.current_song_index
+							&& vm.is_playing)
 				}
 			}
 		}
-		.onAppear {
-			serial.selected_index = 0
-
-			menu_controller.on_tap_action = { selected_index in
-				guard vm.songs.indices.contains(selected_index)
-				else {
-					return
-				}
-				vm.play_song(at: selected_index)
-				menu_case.navigate(to: .now_playing)
-			}
-		}
-		.frame(width: 288, height: 192)
 	}
 }
 
-struct SongRowView: View {
-	@EnvironmentObject var vm: MusicPlayerViewModel
-
+private struct SongRowView: View {
 	let song: Song
-	let is_selected: Bool
-	let on_tap: () -> Void
+	let selected: Bool
+	let playing: Bool
+	@EnvironmentObject private var menu: MenuCase
 
 	var body: some View {
 		HStack(alignment: .top) {
-			if let cover = song.artwork {
-				Image(uiImage: cover)
-					.resizable()
-					.scaledToFill()
-					.frame(width: 40, height: 40)
-					.clipped()
-			} else {
-				Rectangle()
-					.fill(Color.gray)
-					.frame(width: 40, height: 40)
-			}
+			ClassicArtwork(song: song, size: 40)
 
 			VStack(alignment: .leading, spacing: 4) {
-				Text(song.name)
-					.font(.body)
-					.foregroundColor(
-						is_selected ? .white : .black
-					)
-					.lineLimit(1)
-					.truncationMode(.tail)
-				Text("\(song.artist) - \(song.album)")
-					.font(.caption)
-					.foregroundColor(
-						is_selected ? .white : .black
-					)
-					.lineLimit(1)
-					.truncationMode(.tail)
+				Text(song.name).font(.iPod(17))
+				Text("\(song.artist) - \(song.album)").font(
+					.iPod(12))
 			}
-
-			Spacer()
-
-			if is_selected {
+			.lineLimit(1)
+			Spacer(minLength: 0)
+			if selected {
 				Image(systemName: "chevron.right")
-					.foregroundColor(.white)
 			}
 		}
 		.padding(.horizontal)
 		.frame(height: 48)
-		.background(
-			is_selected
-				? AnyView(
-					LinearGradient(
-						colors: [.skyblue, .blue],
-						startPoint: .top,
-						endPoint: .bottom))
-				: AnyView(Color.white))
+		.accessibilityValue(playing ? menu.label("正在播放") : "")
 	}
 }

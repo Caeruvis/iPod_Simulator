@@ -14,24 +14,27 @@ struct FormatConverter: View {
 
 	var body: some View {
 		VStack(spacing: 20) {
-			Text("FLAC to Apple Lossless").font(.title2).bold()
+			Text("FLAC to Apple Lossless").iPodTextStyle(.title2)
+				.bold()
 
 			ScrollView {
 				VStack(alignment: .leading, spacing: 6) {
 					ForEach(conversion_logs, id: \.self) {
 						log in
-						Text(log).font(.caption)
-							.foregroundColor(
-								log.contains(
-									"√")
-									? .green
-									: .red
-							).frame(
-								maxWidth:
-									.infinity,
-								alignment:
-									.leading
-							)
+						Text(log).iPodTextStyle(
+							.caption1
+						)
+						.foregroundColor(
+							log.contains(
+								"√")
+								? .green
+								: .red
+						).frame(
+							maxWidth:
+								.infinity,
+							alignment:
+								.leading
+						)
 					}
 				}
 			}.frame(height: 300).padding().background(
@@ -47,7 +50,7 @@ struct FormatConverter: View {
 						RoundedRectangle(
 							cornerRadius: 10))
 			}.disabled(is_converting)
-		}.padding()
+		}.iPodTextStyle(.body).padding()
 	}
 
 	@MainActor

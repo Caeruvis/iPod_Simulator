@@ -10,6 +10,12 @@ struct WheelRotation {
 		let direction: Int?
 	}
 
+	mutating func begin(location: CGPoint, diameter: CGFloat)
+	{
+		_ = update(location: location, diameter: diameter)
+		reset()
+	}
+
 	mutating func update(location: CGPoint, diameter: CGFloat) -> Step
 	{
 		var angle =
@@ -19,7 +25,13 @@ struct WheelRotation {
 		if angle < 0 {
 			angle += 360
 		}
-		let delta = last_angle - angle
+		var delta = last_angle - angle
+		if delta > 180 {
+			delta -= 360
+		}
+		if delta < -180 {
+			delta += 360
+		}
 		last_angle = angle
 		if abs(delta) < 20 {
 			counter += delta

@@ -5,6 +5,7 @@ import MediaPlayer
 import AVFoundation
 
 @main
+@MainActor
 struct ReviewRegression {
   static var checks = 0
 
@@ -17,7 +18,18 @@ struct ReviewRegression {
   static func main() async {
     test_empty_library()
     test_album_grouping()
+    await test_library_albums()
     test_selection_and_modes()
+    await test_playback_and_library()
+    await test_transitions()
+    await test_classic()
+    await test_release_behaviors()
+    test_classic_motion()
+    test_classic_artwork()
+    test_pod_fonts()
+    test_in_device_preferences()
+    await test_shuffle()
+    await test_nano_and_preferences()
     test_wheel()
     test_marquee()
     test_battery()
@@ -76,7 +88,19 @@ struct ReviewRegression {
     }
     var inputs = songs()
     inputs[1].artwork = image
-    expect(AlbumGrouping.make_albums(from: inputs).count == 4, "different artwork stays separate")
+    expect(AlbumGrouping.make_albums(from: inputs).count == 4, "ambiguous local compilations with differing artwork stay separate")
+    inputs[0].albumArtist = "Compilation"
+    inputs[1].albumArtist = "Compilation"
+    let tagged = AlbumGrouping.make_albums(from: inputs)
+    expect(tagged.count == 3 && tagged.contains { $0.song_indices == [0, 1] && $0.artworkIndex == 1 },
+           "shared local album artist merges mixed covers and finds a usable image")
+    var solo = inputs[0]
+    solo.albumArtist = ""
+    var sameArtist = solo
+    sameArtist.album = "shared"
+    sameArtist.artwork = image
+    expect(AlbumGrouping.make_albums(from: [solo, sameArtist]).count == 1,
+           "local songs by the same artist ignore missing cover art and album capitalization")
     model.songs = []
     expect(model.artists.isEmpty && model.albums.isEmpty, "derived library clears")
   }
@@ -158,6 +182,15 @@ struct ReviewRegression {
     expect(!layout(String(repeating: "中", count: 7), time: 1).needs_scrolling, "CJK limit retained")
     expect(layout(String(repeating: "中", count: 8), time: 1).needs_scrolling, "CJK scrolling retained")
     expect(abs(layout(text, time: 1).fade_fraction - 0.24) < 0.00001, "fade width retained")
+    func classicTitle(width: CGFloat, time: Double) -> MarqueeLayout {
+      MarqueeLayout(text: "没有超出显示范围", text_width: width, character_width: 15,
+                    container_width: 154, time: time, speed: 40, delay: 3,
+                    character_limit: 20, behavior: .overflowAfterPause)
+    }
+    expect(!classicTitle(width: 130, time: 5).needs_scrolling, "a title that fits stays still on Classic")
+    expect(!classicTitle(width: 210, time: 2.99).is_scrolling, "long title starts with three readable seconds")
+    expect(classicTitle(width: 210, time: 4).offset == -40, "then moves at the original speed")
+    expect(classicTitle(width: 210, time: 9.25).offset == 0, "start of the title is visible on the next loop")
   }
 
   static func test_battery() {
@@ -169,7 +202,7 @@ struct ReviewRegression {
   }
 
   static func test_conversion() async {
-    let fixture = Bundle.main.bundleURL.appendingPathComponent("fixture.flac")
+    let fixture = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("fixture.flac")
     let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
     let succeeded = await convert(input: fixture, output: output)
     expect(succeeded, "real FLAC conversion succeeds")
@@ -182,7 +215,7 @@ struct ReviewRegression {
     let format = CMAudioFormatDescriptionGetStreamBasicDescription(descriptions[0])!.pointee
     expect(format.mFormatID == kAudioFormatAppleLossless, "output codec is ALAC")
     expect(format.mSampleRate == 44100 && format.mChannelsPerFrame == 2, "output remains stereo 44.1 kHz")
-    let source24 = Bundle.main.bundleURL.appendingPathComponent("fixture24.flac")
+    let source24 = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("fixture24.flac")
     let output24 = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
     let result24 = await convert(input: source24, output: output24)
     expect(result24, "24 bit FLAC conversion succeeds")
@@ -191,12 +224,12 @@ struct ReviewRegression {
     let output_descriptions = try! await output_tracks[0].load(.formatDescriptions)
     let output_format = CMAudioFormatDescriptionGetStreamBasicDescription(output_descriptions[0])!.pointee
     expect([kAppleLosslessFormatFlag_24BitSourceData, kAppleLosslessFormatFlag_32BitSourceData].contains(output_format.mFormatFlags), "24 bit source precision retained")
-    let invalid = Bundle.main.bundleURL.appendingPathComponent("missing.flac")
+    let invalid = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("missing.flac")
     let missing_result = await convert(input: invalid, output: output)
     expect(!missing_result, "missing input completes with failure")
     let existing_result = await convert(input: fixture, output: output)
     expect(!existing_result, "existing output completes with failure")
-    let files = try! AudioConversionFiles.flac_files(in: Bundle.main.bundleURL)
+    let files = try! AudioConversionFiles.flac_files(in: (Bundle.main.resourceURL ?? Bundle.main.bundleURL))
     expect(files.contains(fixture), "FLAC discovery retains extension rule")
     expect(AudioConversionFiles.output_url(for: fixture).lastPathComponent == "fixture.m4a", "output naming retained")
   }

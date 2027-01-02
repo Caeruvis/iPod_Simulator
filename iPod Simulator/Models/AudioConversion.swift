@@ -20,8 +20,9 @@ enum AudioConversionFiles {
 	}
 }
 
-/// Owns the reader/writer and serializes every completion path on one queue.
-private final class AudioConversion {
+/// AVFoundation calls the writer on this actor's serial dispatch queue.
+/// Reading, writing and completion all share the same isolation domain.
+private actor AudioConversion {
 	private struct Context {
 		let reader: AVAssetReader
 		let writer: AVAssetWriter
@@ -31,15 +32,19 @@ private final class AudioConversion {
 
 	private let input_url: URL
 	private let output_url: URL
-	private let queue = DispatchQueue(label: "audioConversionQueue")
-	private var completion: ((Bool) -> Void)?
+	private nonisolated let queue = DispatchSerialQueue(
+		label: "audioConversionQueue")
+	nonisolated var unownedExecutor: UnownedSerialExecutor {
+		queue.asUnownedSerialExecutor()
+	}
+	private var completion: (@Sendable (Bool) -> Void)?
 	private var context: Context?
 	private var is_finishing = false
 	private var is_finished = false
 
 	init(
 		input_url: URL, output_url: URL,
-		completion: @escaping (Bool) -> Void
+		completion: @escaping @Sendable (Bool) -> Void
 	)
 	{
 		self.input_url = input_url
@@ -47,15 +52,28 @@ private final class AudioConversion {
 		self.completion = completion
 	}
 
-	func start()
+	func start() async
 	{
-		queue.async { self.prepare_conversion() }
+		let asset = AVURLAsset(url: input_url)
+		do {
+			guard
+				let track = try await asset.loadTracks(
+					withMediaType: .audio
+				).first
+			else {
+				throw ConversionError.no_audio_track
+			}
+			prepare_conversion(asset: asset, track: track)
+		} catch {
+			complete(false)
+		}
 	}
 
-	private func prepare_conversion()
+	private func prepare_conversion(asset: AVURLAsset, track: AVAssetTrack)
 	{
 		do {
-			let context = try make_context()
+			let context = try make_context(
+				asset: asset, track: track)
 			self.context = context
 			guard context.reader.startReading(),
 				context.writer.startWriting()
@@ -65,20 +83,16 @@ private final class AudioConversion {
 			}
 			context.writer.startSession(atSourceTime: .zero)
 			context.input.requestMediaDataWhenReady(on: queue) {
-				self.transfer_samples()
+				self.assumeIsolated { $0.transfer_samples() }
 			}
 		} catch {
 			complete(false)
 		}
 	}
 
-	private func make_context() throws -> Context
+	private func make_context(asset: AVURLAsset, track: AVAssetTrack) throws
+		-> Context
 	{
-		let asset = AVAsset(url: input_url)
-		guard let track = asset.tracks(withMediaType: .audio).first
-		else {
-			throw ConversionError.no_audio_track
-		}
 		let reader = try AVAssetReader(asset: asset)
 		let writer = try AVAssetWriter(
 			outputURL: output_url, fileType: .m4a)
@@ -140,11 +154,13 @@ private final class AudioConversion {
 		}
 		context.input.markAsFinished()
 		context.writer.finishWriting {
-			self.queue.async {
-				self.complete(
-					context.writer.status == .completed)
-			}
+			Task { await self.writerFinished() }
 		}
+	}
+
+	private func writerFinished()
+	{
+		complete(context?.writer.status == .completed)
 	}
 
 	private func complete(_ succeeded: Bool)
@@ -171,13 +187,15 @@ private final class AudioConversion {
 
 /// Converts decoded audio to the existing 44.1 kHz, stereo ALAC output format.
 func convert_flac_to_apple_lossless(
-	input_url: URL, output_url: URL, completion: @escaping (Bool) -> Void
+	input_url: URL, output_url: URL,
+	completion: @escaping @Sendable (Bool) -> Void
 )
 {
-	AudioConversion(
+	let conversion = AudioConversion(
 		input_url: input_url, output_url: output_url,
 		completion: completion
-	).start()
+	)
+	Task { await conversion.start() }
 }
 
 func convert_file(_ input_url: URL) async -> Bool

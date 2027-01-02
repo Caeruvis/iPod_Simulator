@@ -6,63 +6,23 @@
 //
 
 import SwiftUI
-import AVFoundation
-import MediaPlayer
-
-struct SystemVolumeSlider: UIViewRepresentable {
-	func makeUIView(context: Context) -> MPVolumeView
-	{
-		let volume = MPVolumeView()
-		volume.setVolumeThumbImage(
-			UIImage(systemName: "circle.fill"), for: .highlighted)
-		return volume
-	}
-
-	func updateUIView(_ ui_view: MPVolumeView, context: Context)
-	{}
-}
 
 struct MusicPlayerView: View {
-	@StateObject private var vm = MusicPlayerViewModel()
-	@State private var volume_level: Float = AVAudioSession.sharedInstance()
-		.outputVolume
-	@State private var local_volume: Float = 1.0
-	@StateObject var view_model = MusicPlayerViewModel()
-
-	func format(_ time: TimeInterval) -> String
-	{
-		let min = Int(time) / 60
-		let sec = Int(time) % 60
-		return String(format: "%02d:%02d", min, sec)
-	}
-
+	@EnvironmentObject var vm: MusicPlayerViewModel
 	var body: some View {
 		VStack(spacing: 20) {
 			if vm.songs.isEmpty {
-				ProgressView("正在载入...")
-					.task { vm.load_songs() }
-			} else {
-				if let artwork = vm.current_song?.artwork {
-					Image(uiImage: artwork)
-						.resizable()
-						.scaledToFit()
-						.frame(height: 250)
-						.cornerRadius(12)
-						.shadow(radius: 5)
-				} else {
-					Image(systemName: "music.note")
-						.resizable()
-						.scaledToFit()
-						.frame(height: 150)
-						.foregroundColor(
-							.gray.opacity(0.5)
-						)
-						.padding()
+				Text(vm.libraryState.message)
+				if case .failed = vm.libraryState {
+					Button("重试", action: vm.retry)
 				}
+			} else {
+				TrackArtwork(song: vm.current_song, size: 228)
+					.cornerRadius(12)
+					.shadow(radius: 5)
 
-				Text((vm.current_song?.name ?? "暂无歌曲")).font(
-					.title2
-				).bold()
+				Text((vm.current_song?.name ?? "暂无歌曲"))
+					.iPodTextStyle(.title2).bold()
 				Text((vm.current_song?.artist ?? ""))
 					.foregroundColor(
 						.gray)
@@ -74,14 +34,15 @@ struct MusicPlayerView: View {
 						},
 						set: { new_val in
 							vm.seek(to: new_val)
-						}), in: 0 ... vm.duration)
+						}),
+					in: 0 ... max(0.01, vm.duration))
 
 				HStack {
-					Text(format(vm.current_time))
+					Text(playbackTime(vm.current_time))
 					Spacer()
-					Text(format(vm.duration))
+					Text(playbackTime(vm.duration))
 				}
-				.font(.caption)
+				.iPodTextStyle(.caption1)
 				.padding(.horizontal)
 
 				HStack(spacing: 30) {
@@ -129,17 +90,25 @@ struct MusicPlayerView: View {
 				}
 				.padding(.top)
 
-				//音量滑块
-				HStack {
-					Image(systemName: "speaker.fill")
-					SystemVolumeSlider()
-						.frame(height: 18)
-					Image(systemName: "speaker.wave.3.fill")
+				if vm.source == .appleMusic {
+					SystemMusicVolume()
+				} else {
+					Slider(
+						value: Binding(
+							get: {
+								vm
+									.current_volume
+							},
+							set: {
+								vm.setVolume($0)
+							}),
+						in: 0 ... vm.volumeLimit
+					)
+					.accessibilityLabel("音量")
 				}
-				.padding(.horizontal)
-				.padding(.bottom)
 			}
 		}
+		.iPodTextStyle(.body)
 		.sheet(isPresented: $vm.show_playlist) {
 			PlaylistView(vm: vm)
 		}
@@ -159,29 +128,10 @@ struct PlaylistView: View {
 			VStack {
 				GroupBox(label: Text("当前播放")) {
 					HStack {
-						if let img = vm.current_song?
-							.artwork {
-							Image(uiImage: img)
-								.resizable()
-								.scaledToFill()
-								.frame(
-									width:
-										60,
-									height:
-										60
-								).cornerRadius(
-									8)
-						} else {
-							Image(
-								systemName:
-									"music.note"
-							)
-							.resizable().frame(
-								width: 60,
-								height: 60
-							)
-							.foregroundColor(.gray)
-						}
+						TrackArtwork(
+							song: vm.current_song,
+							size: 60
+						).cornerRadius(8)
 						VStack(alignment: .leading) {
 							Text(
 								(vm
@@ -200,7 +150,9 @@ struct PlaylistView: View {
 										.album
 										?? "")
 							)
-							.font(.caption)
+							.iPodTextStyle(
+								.caption1
+							)
 							.foregroundColor(.gray)
 						}
 					}
@@ -209,60 +161,43 @@ struct PlaylistView: View {
 
 				List(vm.songs) { song in
 					HStack {
-						if let img = song.artwork {
-							Image(uiImage: img)
-								.resizable()
-								.scaledToFill()
-								.frame(
-									width:
-										50,
-									height:
-										50
-								).cornerRadius(
-									6)
-						} else {
-							Image(
-								systemName:
-									"music.note"
-							)
-							.resizable().frame(
-								width: 50,
-								height: 50
-							)
-							.foregroundColor(.gray)
-						}
+						TrackArtwork(
+							song: song, size: 50
+						).cornerRadius(6)
 						VStack(alignment: .leading) {
-							Text(song.name).font(
-								.headline)
+							Text(song.name)
+								.iPodTextStyle(
+									.headline
+								)
 							Text(
 								song.artist
 									+ " - "
 									+ song
 									.album
 							)
-							.font(.caption)
+							.iPodTextStyle(
+								.caption1
+							)
 							.foregroundColor(.gray)
 						}
 					}
 					.onTapGesture {
-						vm.current_song_index =
-							vm.songs.firstIndex(
-								where: {
-									$0.id
-										== song
-										.id
-								}) ?? 0
-						vm.load_current_song()
-						vm.play_pause()
+						if let index = vm.songs
+							.firstIndex(where: {
+								$0.id == song.id
+							}) {
+							vm.play_song(at: index)
+						}
 					}
 				}
 				.cornerRadius(25)
 			}
 			.padding()
 		}
+		.iPodTextStyle(.body)
 	}
 }
 
 #Preview {
-	MusicPlayerView()
+	MusicPlayerView().environmentObject(MusicPlayerViewModel())
 }

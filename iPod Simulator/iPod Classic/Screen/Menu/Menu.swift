@@ -1,157 +1,216 @@
-//
-//  Menu.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/7.
-//
-
 import SwiftUI
-import UIKit
-import Foundation
 
-// MARK: - 主菜单视图
 struct MainMenuView: View {
-	@EnvironmentObject var vm: MusicPlayerViewModel
-	@EnvironmentObject var serial: Index
-	@EnvironmentObject var menu_case: MenuCase
-	@EnvironmentObject var menu_controller: MenuController
-	@StateObject var monitor = BatteryMonitor()
-	@StateObject private var battery_monitor = BatteryMonitor()
-	@State private var split_menu_settled = true
+	@EnvironmentObject private var vm: MusicPlayerViewModel
+	@EnvironmentObject private var menu: MenuCase
+	@EnvironmentObject private var settings: AppPreferences
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var slide: ClassicSlide?
+
+	private var current: ClassicFrame {
+		ClassicFrame(page: menu.page, layer: menu.layer)
+	}
 
 	var body: some View {
 		ZStack {
-			RoundedRectangle(cornerRadius: 1)
-				.fill(Color.white)
-				.frame(width: 288, height: 216)
+			TimelineView(.animation(paused: slide == nil)) { _ in
+				pages(at: CACurrentMediaTime())
+			}
 
-			current_page
-
-			if let letter = menu_case.fast_scroll_letter {
+			if let letter = menu.fast_scroll_letter {
 				Text(letter)
-					.font(
-						.custom(
-							"MyriadPro-Regular",
-							size: 54)
-					)
+					.font(.iPod(54))
 					.foregroundStyle(.white)
 					.frame(width: 92, height: 92)
-					.background(Color.black.opacity(0.72))
-					.clipShape(
-						RoundedRectangle(
-							cornerRadius: 10)
+					.background(
+						.black.opacity(0.72),
+						in: RoundedRectangle(
+							cornerRadius: 10))
+			}
+			if let error = vm.playbackError {
+				Text(error).font(.iPod(12)).lineLimit(3)
+					.multilineTextAlignment(.center)
+					.foregroundStyle(.white).padding(12)
+					.frame(maxWidth: 260)
+					.background(
+						.black.opacity(0.86),
+						in: RoundedRectangle(
+							cornerRadius: 8)
 					)
-					.transition(.opacity)
-					.zIndex(2_000)
+					.accessibilityIdentifier(
+						"classic.error")
 			}
 		}
 		.frame(width: 288, height: 216)
-		.clipShape(RoundedRectangle(cornerRadius: 1))
-		.onChange(of: menu_case.menu_state) { _, new_state in
-			guard new_state == .music,
-				menu_case.is_merging_from_cover_flow
-			else {
+		.foregroundStyle(.black)
+		.clipped()
+		.onChange(of: current) { old, new in
+			if let active = slide, active.to.state == new.state {
+				slide?.to = new
+			} else if old.state != new.state {
+				turn(from: old, to: new)
+			}
+		}
+		.onChange(of: reduceMotion) { slide = nil }
+		.onDisappear { slide = nil }
+		.task(id: slide?.end) {
+			guard let active = slide else {
 				return
 			}
-			split_menu_settled = false
-			DispatchQueue.main.async {
-				withAnimation(ClassicMotion.menu_transition) {
-					split_menu_settled = true
-				}
+			let remaining = max(
+				0, active.end - CACurrentMediaTime())
+			try? await Task.sleep(for: .seconds(remaining))
+			guard !Task.isCancelled, slide?.end == active.end else {
+				return
+			}
+			// A third page requested mid-slide follows the visible destination.
+			let last = slide?.to ?? active.to
+			slide = nil
+			if last.state != current.state {
+				turn(from: last, to: current)
 			}
 		}
 	}
 
-	@ViewBuilder
-	private var current_page: some View {
-		switch menu_case.menu_state {
-		case .root, .music, .random:
-			split_menu_page(
-				items: current_split_menu_items,
-				preview: current_split_preview_kind)
-		case .songs:
-			VStack(spacing: 0) {
-				TopBarView(
-					current_menu_title: current_menu_title)
-				Allsongs()
-			}
-		case .now_playing:
-			VStack(spacing: 0) {
-				TopBarView(
-					current_menu_title: current_menu_title)
-				MusicPlaying(vm: vm)
-			}
-		case .video:
-			VideoView()
-		case .picture:
-			VStack(spacing: 0) {
-				TopBarView(
-					current_menu_title: current_menu_title)
-				PictureView()
-			}
-		case .coverflow:
-			VStack(spacing: 0) {
-				TopBarView(
-					current_menu_title: current_menu_title)
-				CoverFlowEffect()
-					.environmentObject(menu_controller)
-			}
-		}
-	}
-
-	private func split_menu_page(
-		items: [String], preview: ClassicPreviewKind
-	) -> some View
+	private func turn(from old: ClassicFrame, to new: ClassicFrame)
 	{
-		HStack(spacing: 0) {
-			ZStack {
-				VStack(alignment: .leading, spacing: 0) {
-					TopBarView(
-						current_menu_title:
-							current_menu_title
+		guard !reduceMotion else {
+			return
+		}
+		let now = CACurrentMediaTime()
+		if let active = slide, active.end > now,
+			active.from.state != new.state {
+			return
+		}
+		slide = ClassicSlide(
+			from: slide?.to ?? old, to: new,
+			direction: menu.navigation_direction, now: now,
+			reversing: slide)
+	}
+
+	private func pages(at time: TimeInterval) -> some View
+	{
+		let frames = slide.map { [$0.from, $0.to] } ?? [current]
+		let split = frames.filter(\.split)
+		let full = frames.filter { !$0.split }
+		return ZStack {
+			if let preview = split.last {
+				HStack(spacing: 0) {
+					ZStack {
+						ForEach(split, id: \.state) {
+							frame in
+							leftMenu(frame.page)
+								.offset(
+									x:
+										position(
+											frame,
+											time
+										)
+										.left
+								)
+								.accessibilityHidden(
+									frame
+										.state
+										!= current
+										.state
+								)
+						}
+					}
+					.frame(width: 144, height: 216)
+					.clipped()
+
+					RandomCoverView(
+						kind: previewKind(preview.page)
 					)
-					.frame(width: 144)
-
-					menu_list(items: items)
-						.frame(width: 144)
-						.frame(
-							maxHeight: .infinity,
-							alignment: .top)
+					.frame(width: 144, height: 216)
+					.overlay(alignment: .bottomLeading) {
+						LinearGradient(
+							colors: [
+								.black.opacity(
+									0.22),
+								.clear
+							],
+							startPoint: .leading,
+							endPoint: .trailing
+						)
+						.frame(width: 4, height: 192)
+					}
+					.offset(
+						x: position(preview, time)
+							.preview
+					)
+					.accessibilityHidden(true)
 				}
-				.frame(width: 144, height: 216)
-				.background(Color.white)
-				.id(menu_case.menu_state)
-				.transition(split_menu_transition)
 			}
-			.frame(width: 144, height: 216)
-			.clipped()
-			.zIndex(1)
-			.offset(
-				x: menu_case.is_merging_from_cover_flow
-					&& !split_menu_settled ? -144 : 0)
-
-			RandomCoverView(kind: preview)
-				.frame(width: 144, height: 216)
-				.offset(
-					x: menu_case.is_merging_from_cover_flow
-						&& !split_menu_settled ? 144 : 0
-				)
+			ForEach(full, id: \.state) { frame in
+				let offset = position(frame, time)
+				fullPage(frame)
+					.frame(width: 288, height: 216)
+					.background(.white)
+					.clipped()
+					.offset(x: offset.full)
+					.zIndex(
+						offset.coverInBackground
+							? -1 : 1
+					)
+					.allowsHitTesting(
+						frame.state == current.state
+					)
+					.accessibilityHidden(
+						frame.state != current.state)
+			}
 		}
 		.frame(width: 288, height: 216)
-		.overlay(alignment: .topLeading) {
-			LinearGradient(
-				colors: [.black.opacity(0.22), .clear],
-				startPoint: .leading,
-				endPoint: .trailing
-			)
-			.frame(width: 4, height: 192)
-			.offset(x: 144, y: 24)
-			.allowsHitTesting(false)
-		}
 	}
 
-	private var root_preview_kind: ClassicPreviewKind {
-		switch serial.selected_index {
+	private func position(_ frame: ClassicFrame, _ time: TimeInterval)
+		-> ClassicSlide.Position
+	{
+		slide?.position(of: frame.state, at: time) ?? .init()
+	}
+
+	private func leftMenu(_ page: ClassicPage) -> some View
+	{
+		let items =
+			switch page.state {
+			case .music:
+				menu.music_items
+			case .shuffleSongs:
+				menu.shuffle_items
+			default:
+				menu.root_items
+			}
+		return VStack(alignment: .leading, spacing: 0) {
+			TopBarView(
+				current_menu_title: menu.title(for: page.state))
+			ClassicRows(count: items.count, page: page) { index in
+				let checked =
+					page.state == .shuffleSongs
+					? vm.shuffleEnabled == (index == 0)
+					: nil
+				ClassicLabel(
+					title: items[index],
+					selected: index == page.cursor,
+					checked: checked
+				)
+				.accessibilityValue(
+					checked == true
+						? menu.label("当前设置") : "")
+			}
+		}
+		.frame(width: 144, height: 216)
+		.background(.white)
+	}
+
+	private func previewKind(_ page: ClassicPage) -> ClassicPreviewKind
+	{
+		if page.state == .shuffleSongs {
+			return .shuffle
+		}
+		guard page.state == .root else {
+			return .music
+		}
+		switch page.cursor {
 		case 0:
 			return .music
 		case 1:
@@ -160,222 +219,255 @@ struct MainMenuView: View {
 			return .photos
 		case 3:
 			return .shuffle
-		default:
+		case 4:
 			return .now_playing
-		}
-	}
-
-	private var current_split_menu_items: [String] {
-		switch menu_case.menu_state {
-		case .root:
-			return menu_case.root_items
-		case .music:
-			return menu_case.music_items
-		case .random:
-			return menu_case.random_items
 		default:
-			return []
+			return .settings
 		}
 	}
 
-	private var current_split_preview_kind: ClassicPreviewKind {
-		switch menu_case.menu_state {
-		case .root:
-			return root_preview_kind
-		case .music:
-			return .music
-		case .random:
-			return .shuffle
-		default:
-			return .now_playing
-		}
-	}
-
-	private var split_menu_transition: AnyTransition {
-		switch menu_case.navigation_direction {
-		case .forward:
-			return .asymmetric(
-				insertion: .move(edge: .trailing),
-				removal: .move(edge: .leading)
-			)
-		case .backward:
-			return .asymmetric(
-				insertion: .move(edge: .leading),
-				removal: .move(edge: .trailing)
-			)
-		}
-	}
-
-	// MARK: - 菜单列表
-	func menu_list(items: [String]) -> some View
+	@ViewBuilder private func fullPage(_ frame: ClassicFrame) -> some View
 	{
-		VStack(alignment: .leading, spacing: 0) {
-			ForEach(items.indices, id: \.self) { index in
-				let item = items[index]
-				let is_selected = index == serial.selected_index
-				let bg_color: AnyView =
-					is_selected
-					? AnyView(
-						LinearGradient(
-							colors: [
-								.skyblue, .blue
-							], startPoint: .top,
-							endPoint: .bottom))
-					: AnyView(Color.white)
-
-				HStack {
-					Text(item)
-						.font(
-							.custom(
-								"MyriadPro-Regular",
-								size: 15)
-						)
-						.lineLimit(1)
-						.truncationMode(.tail)
-						.foregroundColor(
-							is_selected
-								? .white
-								: .black)
-
-					Spacer()
-
-					if is_selected {
-						Image(
-							systemName:
-								"chevron.right"
-						)
-						.foregroundColor(.white)
-					}
-				}
-				.padding(.horizontal, 5)
-				.frame(height: 24)
-				.background(bg_color)
+		if frame.state == .video {
+			VideoView(page: frame.page)
+		} else if frame.state == .now_playing {
+			MusicPlaying(vm: vm, layer: frame.layer)
+		} else {
+			VStack(spacing: 0) {
+				TopBarView(
+					current_menu_title: menu.title(
+						for: frame.state),
+					displayTitle: frame.state == .picture
+						&& !menu.english ? "图片" : nil)
+				detail(frame).frame(
+					width: 288, height: 192, alignment: .top
+				)
 			}
-			.onAppear {
-				menu_controller.on_tap_action = { index in
-					handle_tap(index: index)
-				}
-			}
-		}
-		.onAppear {
-			serial.selected_index = 0
 		}
 	}
 
-	// MARK: 全屏菜单
-	func full_screen_menu() -> some View
+	@ViewBuilder private func detail(_ frame: ClassicFrame) -> some View
 	{
-		VStack(alignment: .leading) {
-			ScrollView {
-				ForEach(0 ..< 15, id: \.self) { i in
-					let is_selected =
-						i == serial.selected_index
-					HStack(alignment: .top) {
-						Rectangle()
-							.fill(Color.gray)
-							.frame(
-								width: 40,
-								height: 40)
-						VStack(
-							alignment: .leading,
-							spacing: 4
-						) {
-							Text("Title")
-								.font(.body)
-								.lineLimit(1)
-								.truncationMode(
-									.tail)
-							Text("Artist - Album")
-								.font(.caption)
-								.foregroundColor(
-									.gray)
-						}
-						Spacer()
-						if is_selected {
-							Image(
-								systemName:
-									"chevron.right"
-							)
-							.foregroundColor(.white)
-						}
-					}
-					.padding(.horizontal)
-					.frame(height: 48)
-				}
-			}
-		}
-		.onAppear {
-			serial.selected_index = 0
-		}
-		.frame(width: 288, height: 216)
-	}
-
-	var current_menu_title: String {
-		switch menu_case.menu_state {
-		case .root:
-			return "iPod"
-		case .music:
-			return "音乐"
+		let page = frame.page
+		switch frame.state {
 		case .songs:
-			return "歌曲"
-		case .now_playing:
-			return "正在播放"
-		case .video:
-			return "视频"
-		case .picture:
-			return "图片"
-		case .random:
-			return "随机播放"
+			Allsongs(group: vm.classicTracks, page: page)
+		case .tracks(let group):
+			Allsongs(group: group, page: page)
 		case .coverflow:
-			return "Cover Flow"
+			if vm.albums.isEmpty {
+				ClassicEmpty()
+			} else {
+				CoverFlowEffect(page: page)
+			}
+		case .picture:
+			PictureView(page: page)
+		case .groups(let category):
+			let groups = vm.groups(category)
+			if groups.isEmpty {
+				ClassicEmpty()
+			} else {
+				ClassicRows(count: groups.count, page: page) {
+					index in
+					let item = groups[index]
+					ClassicLabel(
+						title: item.name,
+						value: "\(item.indices.count)",
+						selected: page.cursor == index)
+				}
+			}
+		case .settings:
+			ClassicRows(
+				count: ClassicSetting.allCases.count, page: page
+			) { index in
+				let setting = ClassicSetting.allCases[index]
+				ClassicLabel(
+					title: menu.label(setting.rawValue),
+					value: menu.value(
+						for: setting, player: vm,
+						preferences: settings),
+					selected: page.cursor == index)
+			}
+		case .about:
+			about
+		default:
+			EmptyView()
 		}
 	}
 
-	func handle_tap(index: Int)
-	{
-		if menu_case.menu_state == .root {
-			switch index {
-			case 0:
-				menu_case.navigate(to: .music)
-			case 1:
-				menu_case.navigate(to: .video)
-			case 2:
-				menu_case.navigate(to: .picture)
-			case 3:
-				menu_case.navigate(to: .random)
-			case 4:
-				menu_case.navigate(to: .now_playing)
-			default:
-				break
+	private var about: some View {
+		VStack(spacing: 7) {
+			Image(systemName: "ipod").font(.system(size: 39))
+			Text("iPod Simulator").font(
+				.iPod(17, weight: .semibold))
+			Text("Classic · " + menu.label(vm.source.rawValue))
+			Text(
+				"\(menu.label("歌曲"))  \(vm.songs.count)    \(menu.label("专辑"))  \(vm.albums.count)"
+			)
+			if let version = Bundle.main.infoDictionary?[
+				"CFBundleShortVersionString"] as? String {
+				Text("v\(version) · © Caerulues · MIT")
+					.foregroundStyle(.secondary)
 			}
-		} else if menu_case.menu_state == .music {
-			switch index {
-			case 0:
-				menu_case.selected_index = 0
-				menu_case.cover_flow_song_index = 0
-				menu_case.is_cover_flow_album_open = false
-				menu_case.navigate(to: .coverflow)
-			case 1:
-				menu_case.navigate(to: .songs)
-			default:
-				break
-			}
-		} else if menu_case.menu_state == .random {
-			switch index {
-			case 0:
-				vm.playback_mode = .shuffle
-			case 1:
-				vm.playback_mode = .repeat_all
-			default:
-				break
-			}
-		}
+		}.font(.iPod(15)).frame(maxHeight: .infinity)
 	}
 }
 
-#Preview() {
-	let vm = MusicPlayerViewModel()
+struct ClassicRows<Row: View>: View {
+	let count: Int
+	let page: ClassicPage
+	@ViewBuilder let row: (Int) -> Row
 
-	ContentView()
-		.environmentObject(vm)
+	var body: some View {
+		let first = max(
+			0, min(count - page.capacity, page.firstVisible))
+		let stop = min(count, first + page.capacity)
+		VStack(spacing: 0) {
+			ForEach(first ..< stop, id: \.self) { index in
+				let selected = index == page.cursor
+				row(index)
+					.frame(maxWidth: .infinity)
+					.frame(
+						height: 192
+							/ CGFloat(page.capacity)
+					)
+					.foregroundStyle(
+						selected ? .white : .black
+					)
+					.background {
+						if selected {
+							LinearGradient(
+								colors: [
+									.skyblue,
+									.blue
+								],
+								startPoint:
+									.top,
+								endPoint:
+									.bottom)
+						}
+					}
+					.accessibilityElement(
+						children: .combine
+					)
+					.accessibilityIdentifier(
+						"classic.row.\(index)"
+					)
+					.accessibilityAddTraits(
+						selected ? .isSelected : [])
+			}
+			Spacer(minLength: 0)
+		}
+		.frame(height: 192, alignment: .top)
+		.overlay(alignment: .topTrailing) {
+			if page.capacity == 8 && count > page.capacity {
+				let height = max(
+					8,
+					192 * CGFloat(page.capacity)
+						/ CGFloat(count))
+				let offset =
+					(192 - height) * CGFloat(first)
+					/ CGFloat(count - page.capacity)
+				Capsule().fill(.gray.opacity(0.6)).frame(
+					width: 2, height: height
+				).offset(y: offset)
+			}
+		}
+		.clipped()
+	}
+}
+
+struct ClassicLabel: View {
+	let title: String
+	var value: String? = nil
+	let selected: Bool
+	var checked: Bool? = nil
+
+	var body: some View {
+		HStack {
+			Text(title).font(.iPod(15))
+				.lineLimit(1).minimumScaleFactor(0.83)
+			Spacer(minLength: 2)
+			if let checked {
+				if checked {
+					Image(systemName: "checkmark")
+						.accessibilityHidden(true)
+				}
+			} else if let value {
+				Text(value).font(.iPod(13)).lineLimit(1)
+			} else if selected {
+				Image(systemName: "chevron.right")
+			}
+		}
+		.padding(.horizontal, 5)
+	}
+}
+
+struct ClassicEmpty: View {
+	@EnvironmentObject private var menu: MenuCase
+	@EnvironmentObject private var vm: MusicPlayerViewModel
+	var media: MediaKind? = nil
+
+	var body: some View {
+		VStack(spacing: 9) {
+			if media != nil && vm.loadingPhotos {
+				ProgressView()
+				Text(menu.english ? "Loading…" : "正在加载…")
+			} else if let media {
+				Image(
+					systemName: media == .photo
+						? "photo" : "film"
+				).font(.title)
+				Text(
+					menu.label(
+						media == .photo
+							? "暂无照片" : "暂无视频"))
+				if vm.photoAccess == .denied
+					|| vm.photoAccess == .restricted {
+					Text(
+						menu.english
+							? "Photos access unavailable"
+							: "系统照片访问权限"
+								+ vm.photoAccess
+								.photoTitle
+					)
+					.font(.iPod(12))
+				}
+				Text(
+					menu.english
+						? "Settings → Library & Media"
+						: "在「设置 → 曲库与媒体」中导入"
+				).font(.iPod(12))
+			} else if vm.libraryState == .loading || vm.preparing {
+				ProgressView()
+				Text(menu.english ? "Loading…" : "正在加载…")
+			} else if case .failed(let error) = vm.libraryState {
+				Image(systemName: "exclamationmark.triangle")
+					.font(.title)
+				Text(error)
+				Text(
+					menu.english
+						? "Press center to retry"
+						: "按中心键重试"
+				).font(.iPod(12))
+			} else {
+				Image(systemName: "music.note.list").font(
+					.title)
+				Text(
+					menu.label(
+						vm.songs.isEmpty
+							? "暂无歌曲" : "暂无内容"))
+				Text(
+					menu.english
+						? "Settings → Library & Media · MENU to go back"
+						: "设置 → 曲库与媒体 · 按 MENU 返回"
+				)
+				.font(.iPod(12))
+			}
+		}
+		.foregroundStyle(Color(white: 0.35))
+		.font(.iPod(15))
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.accessibilityIdentifier("classic.empty")
+	}
 }

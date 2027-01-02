@@ -6,37 +6,22 @@
 
 Turn the click wheel to browse albums in **Cover Flow**, pick a song, then switch to **iPod shuffle** and press VoiceOver to hear the title and artist. **iPod Simulator** is a SwiftUI music player for iPhone, iPad, and Mac. The models share a player, so you can switch controls mid-song.
 
-## Choose a branch
-
-| Branch | Models | How to add music |
-| --- | --- | --- |
-| [`main`](https://github.com/Caeruvis/iPod_Simulator/tree/main) · default | iPod classic and iPod shuffle (4th generation) | Add your own tracks to the app target in Xcode before building. |
-| [`codex/ipod-classic-shuffle-nano`](https://github.com/Caeruvis/iPod_Simulator/tree/codex/ipod-classic-shuffle-nano) · development | Both models plus iPod nano (6th generation) | Import files in the app or connect your personal Apple Music library. |
+The default [`main`](https://github.com/Caeruvis/iPod_Simulator/tree/main) branch includes iPod classic, iPod shuffle (4th generation), and iPod nano (6th generation). All three models can play imported files and songs from your personal Apple Music library.
 
 ## Play your first song
 
-Open [iPod Simulator.xcodeproj](iPod%20Simulator.xcodeproj) in **Xcode** and select the **iPod Simulator** scheme. Choose an iOS simulator, a signed iPhone or iPad, or **My Mac (Mac Catalyst)**. Both branches target iOS and iPadOS **18** or later. The app includes sound effects. Add your own songs using the steps for your branch.
-
-### Main branch
-
-1. Drag an **MP3** or **M4A** into the `iPod Simulator` group in Xcode. Select the app target under **Target Membership**. The [music loader](iPod%20Simulator/Models/MusicPlayerFunction.swift) scans the top level of the built app’s resources.
-2. Press **⌘R**. On Classic, drag around the wheel to highlight **音乐** (Music). Press the center button, select **歌曲** (Songs), then press the center button on a track.
-3. Press **MENU** to go back. Try **音乐 → Cover Flow** to browse by album. You can also bundle photos and videos and open them from **照片** (Photos) or **视频** (Videos).
-
-If the wheel keeps showing **正在载入...** (Loading), check that at least one song is in **Build Phases → Copy Bundle Resources** and rebuild. A file inside a nested folder in the app bundle will be skipped.
-
-### Development branch
-
-For a fresh checkout with file import and nano, run the following command.
-
 ```sh
-git clone --branch codex/ipod-classic-shuffle-nano https://github.com/Caeruvis/iPod_Simulator.git
+git clone https://github.com/Caeruvis/iPod_Simulator.git
 ```
 
-1. Open the project in **Xcode 26.3** or a compatible version and press **⌘R**. The project uses Swift 6 language mode and [isolated deinitializers](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0371-isolated-synchronous-deinit.md). The Mac Catalyst target requires macOS **15** or later.
+Open [iPod Simulator.xcodeproj](iPod%20Simulator.xcodeproj) in **Xcode 26.3** or a compatible version and select the **iPod Simulator** scheme. The project uses Swift 6 language mode and [isolated deinitializers](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0371-isolated-synchronous-deinit.md).
+
+1. Choose an iOS simulator, a signed iPhone or iPad running iOS or iPadOS **18** or later, or **My Mac (Mac Catalyst)** on macOS **15** or later. Press **⌘R**.
 2. Classic opens in Chinese. To use English menus, turn the wheel to **设置** (Settings), press the center button, select **语言** (Language), then press the center button again. The model picker, media sheet, and nano still use Chinese labels.
 3. In Classic, open **Settings → Library & Media** (设置 → 曲库与媒体). Choose **从文件导入 → 音乐** (Import from Files → Music), select one or more songs, then tap **完成** (Done).
 4. Press **MENU** to return to the main menu. Open **Music → Songs** and press the center button on a track.
+
+You can also bundle **MP3** or **M4A** files before building. Drag them into the `iPod Simulator` group in Xcode and select the app target under **Target Membership**. The [local library loader](iPod%20Simulator/Models/MediaLibrary.swift) scans only the top level of the app’s resources. If a song is missing, check **Build Phases → Copy Bundle Resources** and rebuild. Open bundled photos and videos from the Classic main menu.
 
 ## Switch models
 
@@ -46,9 +31,9 @@ Tap the gear in the upper-right corner and choose a model under **选择设备�
 | --- | --- | --- |
 | [iPod classic](https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf) | Turn the wheel to highlight an item. Press the center to select it and **MENU** to go back. | Left and right change tracks. The bottom button plays or pauses. |
 | [iPod shuffle · 4th gen](https://cdsassets.apple.com/live/6GJYWVAV/user/ma1550_ipod_shuffle_2015_user_guide.pdf) | If the switch is at **OFF**, choose shuffle or repeat all. Press the center to play or pause. Use **+** and **−** for volume. | Hold the center for **2 seconds** to lock or unlock. Press VoiceOver once for the title and artist, twice for battery level. |
-| [iPod nano · 6th gen](https://support.apple.com/en-us/docs/ipod/133018) · development | Swipe between Home screens and tap an icon. Use the top buttons for volume. | Swipe right to go back. Hold the title bar or tap the long top-right button to return Home. |
+| [iPod nano · 6th gen](https://support.apple.com/en-us/docs/ipod/133018) | Swipe between Home screens and tap an icon. Use the top buttons for volume. | Swipe right to go back. Hold the title bar or tap the long top-right button to return Home. |
 
-## Development branch guide
+## User guide
 
 <details>
 <summary><strong>Local files, playlists, photos, and videos</strong></summary>
@@ -68,6 +53,8 @@ Open **Classic → Settings → Library & Media**. Select **从文件导入** an
 1. Select your signing team and set the bundle identifier for your device. [Enable MusicKit for the matching App ID](https://developer.apple.com/help/account/services/musickit/).
 2. In **Classic → Settings → Library & Media**, tap **授权并读取 Apple Music** (Authorize and Load Apple Music). If access is already granted, choose **使用 Apple Music 个人曲库**. Switch back with **切换到本地曲库**.
 3. Browse your personal library. [MusicLibraryRequest](https://developer.apple.com/documentation/musickit/musiclibraryrequest) reads library items and [ApplicationMusicPlayer](https://developer.apple.com/documentation/musickit/applicationmusicplayer) plays them. Search across the full Apple Music catalog is outside the app’s scope.
+
+The app remembers your last music source. With Apple Music access, it shows cached songs, albums, and playlists while it checks for changes. If you've already started playback, the updated library appears on the next launch or when you tap **重新读取当前曲库**. Revoking access clears the cache and switches back to local files.
 
 **Apple Music volume changes the system output**, including other audio on that output. Local playback has its own volume and limit. On physical iPhones and iPads the app uses [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview). On Mac it uses Core Audio. For fixed-volume outputs or the iOS Simulator, use the host or external device’s controls.
 
@@ -116,7 +103,7 @@ Swipe between large icons or select **设置 → 通用 → 主屏幕 → 小图
 
 For measurements, transition timing, and design references, see the [original implementation notes in Chinese](https://github.com/Caeruvis/iPod_Simulator/blob/32ab3e779fcb0411e8c471dcb7eb7c8b87dca331/README.md).
 
-Both branches use [Swift](https://docs.swift.org/latest/documentation/the-swift-programming-language/) and SwiftUI. The default branch uses Swift 5 language mode. On the development branch, `MusicPlayerFunction.swift` shares playback state, `PlaybackQueue.swift` tracks the queue and history, and `PersonalMusic.swift` handles MusicKit. See [Swift concurrency](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/) for task cancellation and actor isolation.
+The app uses [Swift](https://docs.swift.org/latest/documentation/the-swift-programming-language/) and SwiftUI. `MusicPlayerFunction.swift` shares playback state, `PlaybackQueue.swift` tracks the queue and history, and `PersonalMusic.swift` handles MusicKit. See [Swift concurrency](https://docs.swift.org/latest/documentation/the-swift-programming-language/concurrency/) for task cancellation and actor isolation.
 
 On an Apple silicon Mac with Xcode, Python 3, FFmpeg, and ffprobe, boot an iOS simulator. From the repository root, replace the placeholder with its UDID.
 
@@ -127,7 +114,7 @@ python3 tools/run-review-regressions.py --device "$SIMULATOR_UDID"
 python3 tools/format-swift.py --check
 ```
 
-On the **development branch**, you can also run Mac Catalyst checks and UI tests with an empty library or generated media.
+You can also run Mac Catalyst checks and UI tests with an empty library or generated media.
 
 ```sh
 python3 tools/run-review-regressions.py --mac-catalyst

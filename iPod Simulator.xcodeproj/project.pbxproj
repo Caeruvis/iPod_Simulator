@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		A01D00000000000000000006 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9CE7FF4F2DE3E30B00FC43E4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9CE7FF562DE3E30B00FC43E4;
+			remoteInfo = "iPod Simulator";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		9C940FAF2E16953500071A9A /* iPod Simulator.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "iPod Simulator.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A01D00000000000000000001 /* UIRegression.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UIRegression.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +27,22 @@
 			path = "iPod Simulator";
 			sourceTree = "<group>";
 		};
+		A01D00000000000000000002 /* tests/UI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = tests/UI;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		9CE7FF542DE3E30B00FC43E4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A01D00000000000000000004 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -34,6 +57,8 @@
 			children = (
 				9C52E2B92E168D670001CEBE /* iPod Simulator */,
 				9C940FAF2E16953500071A9A /* iPod Simulator.app */,
+				A01D00000000000000000002 /* tests/UI */,
+				A01D00000000000000000001 /* UIRegression.xctest */,
 			);
 			sourceTree = "<group>";
 		};
@@ -62,6 +87,27 @@
 			productReference = 9C940FAF2E16953500071A9A /* iPod Simulator.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A01D00000000000000000008 /* UIRegression */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A01D00000000000000000009 /* Build configuration list for PBXNativeTarget "UIRegression" */;
+			buildPhases = (
+				A01D00000000000000000003 /* Sources */,
+				A01D00000000000000000004 /* Frameworks */,
+				A01D00000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A01D00000000000000000007 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A01D00000000000000000002 /* tests/UI */,
+			);
+			name = UIRegression;
+			productName = UIRegression;
+			productReference = A01D00000000000000000001 /* UIRegression.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -74,6 +120,10 @@
 				TargetAttributes = {
 					9CE7FF562DE3E30B00FC43E4 = {
 						CreatedOnToolsVersion = 16.3;
+					};
+					A01D00000000000000000008 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 9CE7FF562DE3E30B00FC43E4;
 					};
 				};
 			};
@@ -92,12 +142,20 @@
 			projectRoot = "";
 			targets = (
 				9CE7FF562DE3E30B00FC43E4 /* iPod Simulator */,
+				A01D00000000000000000008 /* UIRegression */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		9CE7FF552DE3E30B00FC43E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A01D00000000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -114,7 +172,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A01D00000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A01D00000000000000000007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9CE7FF562DE3E30B00FC43E4 /* iPod Simulator */;
+			targetProxy = A01D00000000000000000006 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		9CE7FF602DE3E30D00FC43E4 /* Debug */ = {
@@ -245,6 +318,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = MacCatalyst.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -273,7 +347,7 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -283,6 +357,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = MacCatalyst.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -311,8 +386,38 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A01D0000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.ipod.simulator.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(IPOD_UI_VARIANT)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "iPod Simulator";
+			};
+			name = Debug;
+		};
+		A01D0000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.ipod.simulator.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(IPOD_UI_VARIANT)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "iPod Simulator";
 			};
 			name = Release;
 		};
@@ -333,6 +438,15 @@
 			buildConfigurations = (
 				9CE7FF632DE3E30D00FC43E4 /* Debug */,
 				9CE7FF642DE3E30D00FC43E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A01D00000000000000000009 /* Build configuration list for PBXNativeTarget "UIRegression" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A01D0000000000000000000A /* Debug */,
+				A01D0000000000000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

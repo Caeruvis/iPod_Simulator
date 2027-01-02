@@ -10,107 +10,118 @@ import AVFoundation
 import UIKit
 
 struct VideoView: View {
-	@EnvironmentObject var menu_controller: MenuController
+	let page: ClassicPage
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@EnvironmentObject private var menu: MenuCase
+	@EnvironmentObject private var vm: MusicPlayerViewModel
 	@StateObject private var battery_monitor = BatteryMonitor()
-
-	@State private var video_player: AVPlayer?
-	@State private var controls_visible = false
-	@State private var video_is_playing = false
-	@State private var hide_controls_task: Task<Void, Never>?
-
-	private let columns = Array(
-		repeating: GridItem(.flexible(), spacing: 4), count: 4)
 
 	var body: some View {
 		ZStack {
-			if menu_controller.menu_case.is_playing {
+			if let player = menu.videoPlayer,
+				let item = player.currentItem {
 				video_playback
+					.accessibilityElement(
+						children: .contain
+					)
+					.accessibilityIdentifier(
+						"classic.videoPlayer"
+					)
+					.accessibilityValue(
+						menu.videoPlaying
+							? "播放中" : "已暂停"
+					)
+					.onReceive(
+						item.publisher(for: \.status)
+							.receive(
+								on: RunLoop.main
+							)
+					) { status in
+						guard status == .failed,
+							player
+								=== menu
+								.videoPlayer
+						else {
+							return
+						}
+						menu.stopVideo()
+						vm.playbackError =
+							"视频载入失败，请检查文件或网络"
+					}
+					.onReceive(
+						NotificationCenter.default
+							.publisher(
+								for:
+									AVPlayerItem
+									.didPlayToEndTimeNotification,
+								object: player
+									.currentItem
+							)
+					) { _ in menu.videoEnded() }
+					.onReceive(
+						NotificationCenter.default
+							.publisher(
+								for:
+									AVPlayerItem
+									.failedToPlayToEndTimeNotification,
+								object: player
+									.currentItem
+							)
+					) { _ in
+						menu.stopVideo()
+						vm.playbackError = "视频播放失败"
+					}
+			} else if menu.current_video != nil {
+				ProgressView().accessibilityLabel("加载视频")
 			} else {
-				video_library
-			}
-		}
-		.frame(width: 288, height: 216)
-		.clipped()
-		.onAppear {
-			menu_controller.menu_case.video_items =
-				load_videos_from_bundle()
-			install_center_button_action()
-		}
-		.onChange(of: menu_controller.menu_case.is_playing) {
-			_, is_playing in
-			if !is_playing {
-				stop_video()
-			}
-		}
-		.onDisappear(perform: stop_video)
-	}
-
-	private var video_library: some View {
-		VStack(spacing: 0) {
-			TopBarView(current_menu_title: "视频")
-
-			ScrollView {
-				LazyVGrid(columns: columns, spacing: 4) {
-					ForEach(
-						menu_controller.menu_case
-							.video_items.indices,
-						id: \.self
-					) { index in
-						VideoThumbnailView(
-							url: menu_controller
-								.menu_case
-								.video_items[
-									index]
+				VStack(spacing: 0) {
+					TopBarView(
+						current_menu_title: menu.title(
+							for: page.state))
+					if vm.videos.isEmpty {
+						ClassicEmpty(media: .video)
+					} else {
+						ClassicMediaGrid(
+							files: vm.videos,
+							video: true,
+							selection: page.cursor
 						)
-						.aspectRatio(
-							1, contentMode: .fill
-						)
-						.clipped()
-						.overlay {
-							RoundedRectangle(
-								cornerRadius: 3
-							)
-							.stroke(
-								menu_controller
-									.serial
-									.selected_index
-									== index
-									? Color
-										.blue
-									: .clear,
-								lineWidth: 3
-							)
-						}
-						.onTapGesture {
-							menu_controller.serial
-								.selected_index =
-								index
-						}
+						.frame(
+							height: 192,
+							alignment: .top)
 					}
 				}
-				.padding(4)
 			}
-			.frame(height: 192)
-		}
-		.background(Color.white)
+		}.frame(width: 288, height: 216).clipped()
 	}
 
 	private var video_playback: some View {
 		ZStack {
 			Color.black
 
-			ClassicVideoSurface(player: video_player)
+			ClassicVideoSurface(player: menu.videoPlayer)
 
-			if controls_visible {
+			if menu.videoControls {
 				VStack(spacing: 0) {
 					video_top_bar
-						.transition(.move(edge: .top))
+						.transition(
+							reduceMotion
+								? .identity
+								: .move(
+									edge:
+										.top
+								))
 
 					Spacer()
 
 					video_bottom_bar
 						.transition(
-							.move(edge: .bottom))
+							reduceMotion
+								? .identity
+								: .move(
+									edge:
+										.bottom
+								))
 				}
 			}
 		}
@@ -119,18 +130,16 @@ struct VideoView: View {
 	private var video_top_bar: some View {
 		HStack(spacing: 7) {
 			Text(
-				menu_controller.menu_case.current_video?
-					.deletingPathExtension()
-					.lastPathComponent ?? "视频"
+				menu.current_video?.title ?? "视频"
 			)
-			.font(.custom("MyriadPro-Regular", size: 12))
+			.font(.iPod(12))
 			.foregroundStyle(.white)
 			.lineLimit(1)
 
 			Spacer(minLength: 4)
 
 			Image(
-				systemName: video_is_playing
+				systemName: menu.videoPlaying
 					? "pause.fill" : "play.fill"
 			)
 			.font(.system(size: 10))
@@ -152,16 +161,18 @@ struct VideoView: View {
 
 	private var video_bottom_bar: some View {
 		TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-			let current = video_player?.currentTime().seconds ?? 0
+			let current =
+				menu.videoPlayer?.currentTime().seconds ?? 0
 			let duration =
-				video_player?.currentItem?.duration.seconds ?? 0
+				menu.videoPlayer?.currentItem?.duration.seconds
+				?? 0
 			let safe_current =
 				current.isFinite ? max(current, 0) : 0
 			let safe_duration =
 				duration.isFinite ? max(duration, 0) : 0
 			let progress =
 				safe_duration > 0
-				? safe_current / safe_duration : 0
+				? min(1, safe_current / safe_duration) : 0
 
 			VStack(spacing: 3) {
 				GeometryReader { proxy in
@@ -183,6 +194,8 @@ struct VideoView: View {
 
 				HStack {
 					Text(format_time(safe_current))
+						.accessibilityIdentifier(
+							"classic.videoTime")
 					Spacer()
 					Text(
 						"-"
@@ -192,7 +205,7 @@ struct VideoView: View {
 										- safe_current,
 									0)))
 				}
-				.font(.system(size: 9, design: .monospaced))
+				.font(.iPod(9).monospacedDigit())
 				.foregroundStyle(.white)
 			}
 			.padding(.horizontal, 9)
@@ -200,93 +213,6 @@ struct VideoView: View {
 			.frame(height: 31)
 			.background(Color.black.opacity(0.76))
 		}
-	}
-
-	private func install_center_button_action()
-	{
-		menu_controller.on_tap_action = { selected_index in
-			if menu_controller.menu_case.is_playing {
-				if controls_visible {
-					toggle_play_pause()
-				} else {
-					reveal_controls()
-				}
-			} else {
-				play_video(at: selected_index)
-			}
-		}
-	}
-
-	private func play_video(at index: Int)
-	{
-		guard
-			menu_controller.menu_case.video_items.indices.contains(
-				index)
-		else {
-			return
-		}
-		let url = menu_controller.menu_case.video_items[index]
-		let player = AVPlayer(url: url)
-
-		video_player = player
-		menu_controller.menu_case.current_video = url
-		menu_controller.menu_case.is_playing = true
-		video_is_playing = true
-		player.play()
-		reveal_controls()
-	}
-
-	private func toggle_play_pause()
-	{
-		guard let player = video_player else {
-			return
-		}
-
-		if video_is_playing {
-			player.pause()
-			video_is_playing = false
-		} else {
-			player.play()
-			video_is_playing = true
-		}
-		reveal_controls()
-	}
-
-	private func reveal_controls()
-	{
-		withAnimation(ClassicMotion.video_controls) {
-			controls_visible = true
-		}
-
-		hide_controls_task?.cancel()
-		hide_controls_task = Task { @MainActor in
-			try? await Task.sleep(for: .seconds(2.5))
-			guard !Task.isCancelled else {
-				return
-			}
-			withAnimation(ClassicMotion.video_controls) {
-				controls_visible = false
-			}
-		}
-	}
-
-	private func stop_video()
-	{
-		hide_controls_task?.cancel()
-		video_player?.pause()
-		video_player = nil
-		video_is_playing = false
-		controls_visible = false
-	}
-
-	private func load_videos_from_bundle() -> [URL]
-	{
-		["mp4", "mov", "m4v", "avi", "mkv"]
-			.flatMap {
-				Bundle.main.urls(
-					forResourcesWithExtension: $0,
-					subdirectory: nil) ?? []
-			}
 	}
 
 	private func format_time(_ time: TimeInterval) -> String
@@ -325,59 +251,5 @@ private struct ClassicVideoSurface: UIViewRepresentable {
 				player_layer.videoGravity = .resizeAspect
 			}
 		}
-	}
-}
-
-struct VideoThumbnailView: View {
-	let url: URL
-
-	var body: some View {
-		if let image = thumbnail(for: url) {
-			Image(uiImage: image)
-				.resizable()
-				.scaledToFill()
-				.frame(
-					maxWidth: .infinity,
-					maxHeight: .infinity
-				)
-				.background(Color.gray)
-				.clipped()
-		} else {
-			Color.gray
-		}
-	}
-
-	private func thumbnail(for url: URL) -> UIImage?
-	{
-		let asset = AVAsset(url: url)
-		let generator = AVAssetImageGenerator(asset: asset)
-		generator.appliesPreferredTrackTransform = true
-		generator.maximumSize = CGSize(width: 200, height: 200)
-		generator.requestedTimeToleranceBefore = .zero
-		generator.requestedTimeToleranceAfter = .zero
-
-		do {
-			let cg_image = try generator.copyCGImage(
-				at: .zero, actualTime: nil)
-			return crop_to_square(image: UIImage(cgImage: cg_image))
-		} catch {
-			return nil
-		}
-	}
-
-	private func crop_to_square(image: UIImage) -> UIImage
-	{
-		let size = min(image.size.width, image.size.height)
-		let crop_rect = CGRect(
-			x: (image.size.width - size) / 2,
-			y: (image.size.height - size) / 2,
-			width: size,
-			height: size
-		)
-		guard let cg_image = image.cgImage?.cropping(to: crop_rect)
-		else {
-			return image
-		}
-		return UIImage(cgImage: cg_image)
 	}
 }

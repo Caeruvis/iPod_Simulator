@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run model and layout regression cases against app sources on an iOS simulator.
+"""Run model and layout regression cases against app sources on an iOS simulator or Mac Catalyst.
 
 Usage: python3 tools/run-review-regressions.py --device SIMULATOR_UDID
 Requires Xcode, a booted iOS simulator, Python 3, and ffmpeg for generated audio.
@@ -12,6 +12,8 @@ import plistlib
 import subprocess
 import tempfile
 
+from media_fixtures import color_target, tone
+
 
 def run(*arguments):
     subprocess.run(arguments, check=True)
@@ -19,31 +21,29 @@ def run(*arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--device', required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--device', help='Booted simulator UDID, or booted')
+    target.add_argument('--mac-catalyst', action='store_true', help='Run on this Apple Silicon Mac')
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent.parent
     app = root / 'iPod Simulator'
     with tempfile.TemporaryDirectory(prefix='ipod-review-regression-') as temporary:
         temporary = pathlib.Path(temporary)
-        bundle = temporary / 'Regression.app'
-        bundle.mkdir()
-        (bundle / 'Info.plist').write_bytes(plistlib.dumps({
+        package = temporary / 'Regression.app'
+        contents = package / 'Contents' if args.mac_catalyst else package
+        bundle = contents / 'Resources' if args.mac_catalyst else contents
+        executable = (contents / 'MacOS' if args.mac_catalyst else contents) / 'Regression'
+        bundle.mkdir(parents=True)
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        (contents / 'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleExecutable': 'Regression', 'CFBundleIdentifier': 'local.ipod.review-regression',
             'CFBundlePackageType': 'APPL', 'CFBundleName': 'Regression'}))
-        classic = (app / 'iPod Classic/ClassicInterface.swift').read_text()
-        # Compile the actual navigation declarations, without the unrelated view hierarchy.
-        navigation = classic[:classic.index('struct iPodClassic: View')]
-        navigation += classic[classic.index('extension Comparable {'):classic.index('#Preview')]
-        support = temporary / 'Navigation.swift'
-        support.write_text(navigation)
-        battery_source = (app / 'iPod Classic/Screen/Menu/TopBarView.swift').read_text()
-        battery = temporary / 'BatteryPalette.swift'
-        battery.write_text('import SwiftUI\n' + battery_source[
-            battery_source.index('struct BatteryPalette {'):battery_source.index('#Preview')])
-        for name, duration in [('first', 15), ('second', 2), ('third', 2)]:
-            run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
-                f'sine=frequency=440:duration={duration}', '-ar', '44100', '-ac', '2',
-                str(bundle / f'{name}.mp3'))
+        (bundle / "broken.mp3").write_bytes(b"invalid mp3")
+        font = app / 'Fonts/MyriadPro-Regular.otf'
+        (bundle / font.name).write_bytes(font.read_bytes())
+        cover = color_target(temporary / 'album-target.png')
+        for name, duration in [('first', 15), ('second', 16), ('third', 17)]:
+            tone(bundle / f'{name}.mp3', duration, art=cover if name == 'first' else None)
         run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
             'sine=frequency=440:duration=0.5', '-ar', '44100', '-ac', '2',
             str(bundle / 'fixture.flac'))
@@ -54,17 +54,37 @@ def main():
             'ffprobe', '-v', 'error', '-show_entries', 'stream=bits_per_raw_sample',
             '-of', 'json', str(bundle / 'fixture24.flac')], text=True))
         assert probe['streams'][0]['bits_per_raw_sample'] == '24', 'Invalid 24-bit fixture'
+        platform = 'macosx' if args.mac_catalyst else 'iphonesimulator'
+        triple = 'arm64-apple-ios18.0-' + ('macabi' if args.mac_catalyst else 'simulator')
         sdk = subprocess.check_output(
-            ['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path'], text=True).strip()
+            ['xcrun', '--sdk', platform, '--show-sdk-path'], text=True).strip()
         sources = [app / f'Models/{name}.swift' for name in [
-            'MusicPlayerFunction', 'AlbumGrouping', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
-        run('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-swift-version', '5',
-            '-sdk', sdk, '-target', 'arm64-apple-ios18.0-simulator', '-parse-as-library',
+            'MusicPlayerFunction', 'PlaybackQueue', 'ClassicShuffle', 'MusicQueueIndex', 'PhotosLibrary', 'VolumeObserver', 'MediaLibrary', 'PersonalMusic', 'AlbumGrouping', 'BatteryPalette', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
+        sources.append(app / 'iPod Classic/ClassicNavigation.swift')
+        sources.append(app / 'iPod Classic/Screen/ClassicSlide.swift')
+        sources.append(app / 'iPod Classic/Screen/TrackArtwork.swift')
+        sources.append(app / 'Fonts/PodFont.swift')
+        sources.append(app / 'Models/Interaction.swift')
+        sources.extend(app / 'iPod Shuffle 4' / file for file in [
+            'ShuffleController.swift', 'SpeechRuns.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])
+        sources.extend(app / 'iPod Nano 6' / file for file in [
+            'NanoState.swift', 'NanoGeometry.swift', 'NanoServices.swift', 'VoiceMemos.swift'])
+        run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+            'sine=frequency=640:duration=1.5', '-af', 'volume=0.01', '-c:a', 'aac', str(bundle / 'memo.m4a'))
+        for cue in ('sn00', 'sn01', 'sn02', 'sn03', 'sn06', 'sn07', 'en00'):
+            (bundle / (cue + '.wav')).write_bytes(
+                (app / 'iPod Shuffle 4/System' / (cue + '.wav')).read_bytes())
+        paths = []
+        if args.mac_catalyst:
+            paths = ['-F', sdk + '/System/iOSSupport/System/Library/Frameworks',
+                     '-I', sdk + '/System/iOSSupport/usr/include', '-L', sdk + '/System/iOSSupport/usr/lib']
+        run('xcrun', '--sdk', platform, 'swiftc', *paths, '-swift-version', '6',
+            '-sdk', sdk, '-target', triple, '-parse-as-library',
             '-module-cache-path', str(temporary / 'modules'),
-            *map(str, sources), str(support), str(battery),
-            str(root / 'tests/ReviewRegression.swift'), '-o', str(bundle / 'Regression'))
-        subprocess.run(['xcrun', 'simctl', 'spawn', args.device, str(bundle / 'Regression')],
-                       check=True, timeout=60)
+            *map(str, sources),
+            *map(str, sorted((root / 'tests').glob('*.swift'))), '-o', str(executable))
+        prefix = [] if args.mac_catalyst else ['xcrun', 'simctl', 'spawn', args.device]
+        subprocess.run([*prefix, str(executable)], check=True, timeout=120)
 
 
 if __name__ == '__main__':

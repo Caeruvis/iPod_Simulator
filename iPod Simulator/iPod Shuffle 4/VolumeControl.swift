@@ -1,64 +1,110 @@
-//
-//  VolumeControl.swift
-//  iPod Simulator
-//
-//  Created by 杨哲仁 on 2025/7/21.
-//
-
 import SwiftUI
 import MediaPlayer
-import UIKit
 
-class VolumeController {
-	private let volume_view = MPVolumeView(frame: .zero)
-	private var volume_slider: UISlider? {
-		volume_view.subviews.first(where: { $0 is UISlider })
-			as? UISlider
-	}
+struct SystemMusicVolume: View {
+	@EnvironmentObject private var vm: MusicPlayerViewModel
 
-	init()
-	{
-		volume_view.isHidden = true
-		attach_volume_view()
-	}
-
-	private func attach_volume_view()
-	{
-		DispatchQueue.main.async {
-			guard
-				let window_scene = UIApplication.shared
-					.connectedScenes.first
-					as? UIWindowScene,
-				let window = window_scene.windows.first
-			else {
-				print("Failed to add MPVolumeView")
-				return
-			}
-
-			if !self.volume_view.isDescendant(of: window) {
-				window.addSubview(self.volume_view)
-			}
+	var body: some View {
+		HStack(spacing: 6) {
+			Image(systemName: "speaker.fill").font(.caption)
+			#if targetEnvironment(macCatalyst) || targetEnvironment(simulator)
+				TimelineView(.periodic(from: .now, by: 0.2)) {
+					_ in
+					if let level = vm.systemVolume.level {
+						Slider(
+							value: Binding(
+								get: {
+									Double(
+										level
+									)
+								},
+								set: {
+									_ = vm
+										.systemVolume
+										.setLevel(
+											Float(
+												$0
+											)
+										)
+								}
+							), in: 0 ... 1
+						)
+						.accessibilityLabel(
+							"Apple Music 系统音量"
+						)
+						.accessibilityValue(
+							"\(Int((level * 100).rounded()))%"
+						)
+						.accessibilityIdentifier(
+							"music.output")
+					} else {
+						Image(
+							systemName:
+								"speaker.slash"
+						)
+						.accessibilityLabel(
+							"此输出设备不支持调节音量")
+					}
+				}
+			#else
+				if let output = vm.systemVolume
+					as? DeviceOutputVolume {
+					SystemVolumeSlider(output: output)
+						.frame(height: 26)
+						.accessibilityLabel(
+							"Apple Music 系统音量")
+				}
+			#endif
+			Image(systemName: "speaker.wave.3.fill").font(.caption)
 		}
-	}
-
-	func increase_volume(by step: Float = 0.05)
-	{
-		adjust_volume(by: step)
-	}
-
-	func decrease_volume(by step: Float = 0.05)
-	{
-		adjust_volume(by: -step)
-	}
-
-	private func adjust_volume(by step: Float)
-	{
-		guard let slider = volume_slider else {
-			print("Cannot find volumeSlider")
-			return
-		}
-		let new_value = min(max(slider.value + step, 0), 1)
-		slider.setValue(new_value, animated: false)
-		slider.sendActions(for: .valueChanged)
 	}
 }
+
+#if !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
+	struct SystemVolumeSlider: UIViewRepresentable {
+		let output: DeviceOutputVolume
+		var style: ((MPVolumeView) -> Void)? = nil
+
+		func makeUIView(context: Context) -> MPVolumeView
+		{
+			let view = MPVolumeView()
+			style?(view)
+			context.coordinator.ready = Task {
+				@MainActor [weak view, weak output] in
+				for _ in 0 ..< 12 {
+					guard !Task.isCancelled, let view,
+						let output
+					else {
+						return
+					}
+					if view.window != nil {
+						if output.attach(view) {
+							return
+						}
+					}
+					try? await Task.sleep(
+						for: .milliseconds(35))
+				}
+			}
+			return view
+		}
+		func updateUIView(_ view: MPVolumeView, context: Context)
+		{
+			if view.window != nil {
+				output.attach(view)
+			}
+		}
+
+		final class Coordinator { var ready: Task<Void, Never>? }
+		func makeCoordinator() -> Coordinator
+		{
+			Coordinator()
+		}
+		static func dismantleUIView(
+			_ view: MPVolumeView, coordinator: Coordinator
+		)
+		{
+			coordinator.ready?.cancel()
+		}
+	}
+#endif

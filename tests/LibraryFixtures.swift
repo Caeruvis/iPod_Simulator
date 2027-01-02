@@ -52,6 +52,7 @@ final class TestMusicService: PersonalMusic {
   var albumOrder: [Int]?
   var requests = 0
   var reads = 0
+  var beforeRead: (@MainActor () async -> Void)?
   func requestAccess() async -> MusicAuthorization.Status {
     requests += 1
     authorization = permissionResult
@@ -59,6 +60,7 @@ final class TestMusicService: PersonalMusic {
   }
   func library() async throws -> LibrarySnapshot {
     reads += 1
+    await beforeRead?()
     if fail { throw MusicError.library }
     try await Task.sleep(for: delay)
     return response

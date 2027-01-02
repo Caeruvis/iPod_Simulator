@@ -69,6 +69,8 @@ Open **Classic → Settings → Library & Media**. Select **从文件导入** an
 2. In **Classic → Settings → Library & Media**, tap **授权并读取 Apple Music** (Authorize and Load Apple Music). If access is already granted, choose **使用 Apple Music 个人曲库**. Switch back with **切换到本地曲库**.
 3. Browse your personal library. [MusicLibraryRequest](https://developer.apple.com/documentation/musickit/musiclibraryrequest) reads library items and [ApplicationMusicPlayer](https://developer.apple.com/documentation/musickit/applicationmusicplayer) plays them. Search across the full Apple Music catalog is outside the app’s scope.
 
+The app remembers your last music source. With Apple Music access, it shows cached songs, albums, and playlists while it checks for changes. If you've already started playback, the updated library appears on the next launch or when you tap **重新读取当前曲库**. Revoking access clears the cache and switches back to local files.
+
 **Apple Music volume changes the system output**, including other audio on that output. Local playback has its own volume and limit. On physical iPhones and iPads the app uses [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview). On Mac it uses Core Audio. For fixed-volume outputs or the iOS Simulator, use the host or external device’s controls.
 
 Cover Flow and Albums group Apple Music tracks by library album ID, then by title and album artist when the ID is missing. Multiple editions with identical tags may appear together. Within Apple Music albums, tracks follow disc and track numbers. Local albums keep scan order and playlists keep their own order.

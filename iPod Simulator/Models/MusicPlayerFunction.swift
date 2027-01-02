@@ -114,19 +114,23 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	private let defaults: UserDefaults?
 	private let media: LocalMedia
 	private let apple: PersonalMusic
+	private let cache: AppleMusicCache?
+	private static let sourceKey = "library.source"
 	let systemVolume: OutputVolume
 	private var remoteTargets: [(MPRemoteCommand, Any)] = []
 	private var interruptionObserver: NSObjectProtocol?
 
 	override convenience init()
 	{
-		self.init(load_library: true, defaults: .standard)
+		self.init(
+			load_library: true, defaults: .standard, cache: .shared)
 	}
 
 	init(
 		load_library: Bool, defaults: UserDefaults? = nil,
 		media: LocalMedia = .current, service: PersonalMusic? = nil,
-		systemVolume: OutputVolume? = nil, photos: PhotoSource? = nil
+		systemVolume: OutputVolume? = nil, photos: PhotoSource? = nil,
+		cache: AppleMusicCache? = nil
 	)
 	{
 		let provider = service ?? AppleMusicService()
@@ -134,6 +138,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		self.photos = photoProvider
 		self.photoAccess = photoProvider.status
 		self.apple = provider
+		self.cache = cache
 		self.systemVolume = systemVolume ?? DeviceOutputVolume()
 		self.authorization = provider.authorization
 		self.media = media
@@ -174,7 +179,13 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 		}
 		if load_library {
 			installAudioEvents()
-			load_songs()
+			let saved = defaults?.string(forKey: Self.sourceKey)
+			if saved == LibrarySource.appleMusic.rawValue,
+				authorization == .authorized {
+				load(.appleMusic)
+			} else {
+				load_songs()
+			}
 		}
 	}
 
@@ -279,10 +290,16 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 
 	func checkAuthorization()
 	{
+		let previous = authorization
 		authorization = apple.authorization
-		if source == .appleMusic && authorization != .authorized {
+		guard authorization != .authorized else {
+			return
+		}
+		if source == .appleMusic {
 			load(.local)
 			notice = "Apple Music 访问权限已关闭，已切回本地。"
+		} else if previous == .authorized {
+			Task { [cache] in await cache?.remove() }
 		}
 	}
 
@@ -325,25 +342,64 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 	private func startReading(_ target: LibrarySource)
 	{
 		libraryTask?.cancel()
-		beginLoad(target)
-		libraryTask = Task { [weak self, apple, media] in
-			guard !Task.isCancelled else {
-				return
-			}
+		let openingApple =
+			target == .appleMusic && source != .appleMusic
+		if target == .local || openingApple || libraryState != .ready {
+			beginLoad(target)
+		}
+		if target == .local {
+			defaults?.set(target.rawValue, forKey: Self.sourceKey)
+		}
+		libraryTask = Task { [weak self, apple, media, cache] in
 			do {
-				let data: LibrarySnapshot
+				try Task.checkCancellation()
 				if target == .local {
-					data = try await media.load()
-				} else {
-					data = try await apple.library()
-				}
-				guard !Task.isCancelled else {
+					if apple.authorization != .authorized {
+						await cache?.remove()
+					}
+					let data = try await media.load()
+					try Task.checkCancellation()
+					self?.install(data, source: .local)
 					return
 				}
-				self?.install(data, source: target)
+
+				if openingApple {
+					if let cached = await cache?.read(),
+						self?.canUseAppleMusic() == true {
+						self?.install(
+							cached,
+							source: .appleMusic)
+					}
+					// Local images and videos are independent of the music source.
+					if let files = try? await media.load(
+						includeAudio: false),
+						!Task.isCancelled {
+						self?.installFiles(files)
+					}
+				}
+				guard self?.canUseAppleMusic() == true else {
+					return
+				}
+				let data = try await apple.library()
+				guard let self, self.canUseAppleMusic() else {
+					return
+				}
+				await self.applyAppleLibrary(
+					data, background: openingApple)
 			} catch {
 				guard !Task.isCancelled else {
 					return
+				}
+				if target == .appleMusic {
+					guard self?.canUseAppleMusic() == true
+					else {
+						return
+					}
+					if self?.libraryState == .ready {
+						self?.notice =
+							"Apple Music 更新失败，已保留当前曲库。"
+						return
+					}
 				}
 				self?.libraryState = .failed(
 					target == .local
@@ -352,6 +408,64 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 				self?.notice = error.localizedDescription
 			}
 		}
+	}
+
+	private func canUseAppleMusic() -> Bool
+	{
+		guard !Task.isCancelled, source == .appleMusic else {
+			return false
+		}
+		guard apple.authorization == .authorized else {
+			checkAuthorization()
+			return false
+		}
+		return true
+	}
+
+	private func applyAppleLibrary(
+		_ data: LibrarySnapshot, background: Bool
+	) async
+	{
+		if libraryState == .ready {
+			notice = data.warning
+			// An explicit retry can show the readable part of an incomplete library.
+			if background && data.warning != nil {
+				return
+			}
+			if matchesLibrary(data) {
+				if !background {
+					await cache?.save(data)
+				}
+				return
+			}
+			// The player queue still indexes the displayed snapshot. Keep it stable
+			// even if the user has paused or is still preparing the first track.
+			if background && (hasSelection || current_time > 0) {
+				await cache?.save(data)
+				return
+			}
+		}
+		install(data, source: .appleMusic)
+		await cache?.save(data)
+	}
+
+	// MusicKit identity alone does not capture edits to tags or cover art.
+	private func matchesLibrary(_ data: LibrarySnapshot) -> Bool
+	{
+		playlists == data.playlists
+			&& songs.elementsEqual(data.songs) { a, b in
+				a.id == b.id && a.name == b.name
+					&& a.artist == b.artist
+					&& a.duration == b.duration
+					&& a.album == b.album
+					&& a.albumArtist == b.albumArtist
+					&& a.genre == b.genre
+					&& a.composer == b.composer
+					&& a.libraryTrack == b.libraryTrack
+					&& a.musicArtwork == b.musicArtwork
+					&& a.musicItem?.playParameters
+						== b.musicItem?.playParameters
+			}
 	}
 
 	func waitForLibrary() async
@@ -386,6 +500,7 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 				savedLists.map { $0.resolve(songs) }
 				+ data.playlists
 		} else {
+			defaults?.set(source.rawValue, forKey: Self.sourceKey)
 			playlists = data.playlists
 		}
 		notice = data.warning
@@ -406,7 +521,8 @@ final class MusicPlayerViewModel: NSObject, ObservableObject,
 				urls, kind: kind)
 			if skipped.count < urls.count {
 				if kind == .photo || kind == .video {
-					let data = try await media.load()
+					let data = try await media.load(
+						includeAudio: false)
 					installFiles(data)
 				} else {
 					load(.local)

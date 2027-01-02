@@ -58,5 +58,6 @@ extension ReviewRegression {
     expect(menu.page.albumOpen && menu.page.cursor == slot && menu.page.albumRow == 1,
            "MENU restores the merged card and chosen row")
     vm.pause()
+    await test_library_cache(service.response)
   }
 }

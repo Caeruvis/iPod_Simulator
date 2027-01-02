@@ -49,7 +49,7 @@ enum MediaKind: String, CaseIterable {
 }
 
 /// Library album identity and playback order are independent of per-song artwork.
-struct LibraryAlbumTrack {
+struct LibraryAlbumTrack: Equatable {
 	var albumID: String?
 	var disc: Int?
 	var number: Int?
@@ -198,7 +198,7 @@ struct AlbumGroup: Identifiable {
 	let song_indices: [Int]
 }
 
-struct TrackGroup: Identifiable, Hashable {
+struct TrackGroup: Identifiable, Hashable, Codable {
 	let id: String
 	let name: String
 	let indices: [Int]
@@ -350,7 +350,7 @@ struct LocalMedia {
 		}
 	}
 
-	func load() async throws -> LibrarySnapshot
+	func load(includeAudio: Bool = true) async throws -> LibrarySnapshot
 	{
 		var result = LibrarySnapshot()
 		for file in try files(in: bundle) {
@@ -358,7 +358,8 @@ struct LocalMedia {
 			let ext = file.pathExtension.lowercased()
 			let name = file.deletingPathExtension()
 				.lastPathComponent
-			if MediaKind.music.extensions.contains(ext) {
+			if includeAudio
+				&& MediaKind.music.extensions.contains(ext) {
 				if ext == "wav" && Self.sounds.contains(name) {
 					continue
 				}
@@ -375,6 +376,9 @@ struct LocalMedia {
 			}
 		}
 		for kind in MediaKind.allCases {
+			if !includeAudio && kind != .photo && kind != .video {
+				continue
+			}
 			let folder = documents.appending(
 				path: kind.rawValue, directoryHint: .isDirectory
 			)

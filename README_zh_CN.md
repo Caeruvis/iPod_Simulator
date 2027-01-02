@@ -69,6 +69,8 @@ git clone --branch codex/ipod-classic-shuffle-nano https://github.com/Caeruvis/i
 2. 打开 **Classic → 设置 → 曲库与媒体**，点「授权并读取 Apple Music」。已授权时选择「使用 Apple Music 个人曲库」。点「切换到本地曲库」可切回本地文件。
 3. 这里可以浏览个人曲库。应用通过 [MusicLibraryRequest](https://developer.apple.com/documentation/musickit/musiclibraryrequest) 读取曲库，用 [ApplicationMusicPlayer](https://developer.apple.com/documentation/musickit/applicationmusicplayer) 播放，暂不支持搜索整个 Apple Music 目录。
 
+应用会记住上次使用的曲库。若 Apple Music 授权仍有效，启动时会先显示缓存的歌曲、专辑和播放列表，再在后台检查更新。如果已经开始播放，更新会在下次启动或手动点「重新读取当前曲库」时显示。撤销授权后，应用会清除缓存并切回本地曲库。
+
 **调节 Apple Music 音量会改变系统输出音量**，同一输出设备上的其他声音也会受影响。本地播放有独立音量和音量上限。iPhone 和 iPad 真机使用 [MPVolumeView](https://developer.apple.com/documentation/mediaplayer/mpvolumeview)，Mac 使用 Core Audio。使用固定音量输出或 iOS 模拟器时，请在电脑或外接设备上调节音量。
 
 Cover Flow 和「专辑」优先按 Apple Music 曲库中的专辑标识分组。缺少标识时，按专辑名和专辑艺人匹配，标签相同的多个版本可能合在一起。Apple Music 专辑按碟号和曲号排序，本地专辑保留扫描顺序，播放列表保留各自的顺序。

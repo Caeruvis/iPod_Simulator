@@ -69,7 +69,7 @@ final class AppleMusicService: PersonalMusic {
 		return result
 	}
 
-	struct AlbumInfo: Sendable {
+	struct AlbumInfo: Sendable, Codable {
 		let id: String
 		let title: String
 		let artist: String
@@ -336,6 +336,93 @@ final class AppleMusicService: PersonalMusic {
 			position: position, time: player.playbackTime,
 			playing: status == .playing || status == .seekingForward
 				|| status == .seekingBackward)
+	}
+}
+
+/// A disposable index of MusicKit metadata. Never store audio or local file paths.
+actor AppleMusicCache {
+	static let shared = AppleMusicCache(
+		url: URL.cachesDirectory.appending(path: "AppleMusic-v1.json"))
+
+	private let url: URL
+
+	init(url: URL)
+	{
+		self.url = url
+	}
+
+	private struct Index: Codable {
+		let songs: [MusicKit.Song]
+		let albums: [String: AppleMusicService.AlbumInfo]
+		let playlists: [TrackGroup]
+	}
+
+	func read() -> LibrarySnapshot?
+	{
+		guard !Task.isCancelled,
+			let data = try? Data(
+				contentsOf: url, options: .mappedIfSafe),
+			let index = try? JSONDecoder().decode(
+				Index.self, from: data),
+			!index.songs.isEmpty,
+			index.playlists.allSatisfy({ list in
+				list.indices.allSatisfy(
+					index.songs.indices.contains)
+			})
+		else {
+			return nil
+		}
+		var albums: [MusicItemID: AppleMusicService.AlbumInfo] = [:]
+		for (id, album) in index.albums {
+			albums[MusicItemID(id)] = album
+		}
+		return LibrarySnapshot(
+			songs: AppleMusicService.mapLibrary(
+				index.songs, albums: albums),
+			playlists: index.playlists)
+	}
+
+	func save(_ library: LibrarySnapshot)
+	{
+		guard !Task.isCancelled, library.warning == nil else {
+			return
+		}
+		guard !library.songs.isEmpty else {
+			remove()
+			return
+		}
+		var items: [MusicKit.Song] = []
+		var albums: [String: AppleMusicService.AlbumInfo] = [:]
+		for song in library.songs {
+			// Dropping a track would invalidate every subsequent playlist index.
+			guard let item = song.musicItem else {
+				return
+			}
+			items.append(item)
+			if let id = song.libraryTrack?.albumID {
+				albums[item.id.rawValue] = .init(
+					id: id, title: song.album,
+					artist: song.albumArtist,
+					artwork: song.libraryTrack?.artwork)
+			}
+		}
+		let index = Index(
+			songs: items, albums: albums,
+			playlists: library.playlists)
+		guard let data = try? JSONEncoder().encode(index),
+			!Task.isCancelled
+		else {
+			return
+		}
+		try? FileManager.default.createDirectory(
+			at: url.deletingLastPathComponent(),
+			withIntermediateDirectories: true)
+		try? data.write(to: url, options: .atomic)
+	}
+
+	func remove()
+	{
+		try? FileManager.default.removeItem(at: url)
 	}
 }
 

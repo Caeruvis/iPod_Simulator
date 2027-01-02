@@ -126,7 +126,7 @@ struct RandomCoverView: View {
 			Image(systemName: placeholder_icon)
 				.font(.system(size: 44, weight: .light))
 			Text(menu.label(placeholder_title))
-				.font(.custom("MyriadPro-Regular", size: 12))
+				.font(.iPod(12))
 		}
 		.foregroundStyle(Color(white: 0.42))
 	}

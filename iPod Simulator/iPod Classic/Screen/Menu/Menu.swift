@@ -19,11 +19,7 @@ struct MainMenuView: View {
 
 			if let letter = menu.fast_scroll_letter {
 				Text(letter)
-					.font(
-						.custom(
-							"MyriadPro-Regular",
-							size: 54)
-					)
+					.font(.iPod(54))
 					.foregroundStyle(.white)
 					.frame(width: 92, height: 92)
 					.background(
@@ -32,7 +28,7 @@ struct MainMenuView: View {
 							cornerRadius: 10))
 			}
 			if let error = vm.playbackError {
-				Text(error).font(.caption).lineLimit(3)
+				Text(error).font(.iPod(12)).lineLimit(3)
 					.multilineTextAlignment(.center)
 					.foregroundStyle(.white).padding(12)
 					.frame(maxWidth: 260)
@@ -302,7 +298,8 @@ struct MainMenuView: View {
 	private var about: some View {
 		VStack(spacing: 7) {
 			Image(systemName: "ipod").font(.system(size: 39))
-			Text("iPod Simulator").font(.headline)
+			Text("iPod Simulator").font(
+				.iPod(17, weight: .semibold))
 			Text("Classic · " + menu.label(vm.source.rawValue))
 			Text(
 				"\(menu.label("歌曲"))  \(vm.songs.count)    \(menu.label("专辑"))  \(vm.albums.count)"
@@ -312,7 +309,7 @@ struct MainMenuView: View {
 				Text("v\(version) · © Caerulues · MIT")
 					.foregroundStyle(.secondary)
 			}
-		}.font(.subheadline).frame(maxHeight: .infinity)
+		}.font(.iPod(15)).frame(maxHeight: .infinity)
 	}
 }
 
@@ -388,7 +385,7 @@ struct ClassicLabel: View {
 
 	var body: some View {
 		HStack {
-			Text(title).font(.custom("MyriadPro-Regular", size: 15))
+			Text(title).font(.iPod(15))
 				.lineLimit(1).minimumScaleFactor(0.83)
 			Spacer(minLength: 2)
 			if let checked {
@@ -397,7 +394,7 @@ struct ClassicLabel: View {
 						.accessibilityHidden(true)
 				}
 			} else if let value {
-				Text(value).font(.system(size: 13)).lineLimit(1)
+				Text(value).font(.iPod(13)).lineLimit(1)
 			} else if selected {
 				Image(systemName: "chevron.right")
 			}
@@ -434,13 +431,13 @@ struct ClassicEmpty: View {
 								+ vm.photoAccess
 								.photoTitle
 					)
-					.font(.caption)
+					.font(.iPod(12))
 				}
 				Text(
 					menu.english
 						? "Settings → Library & Media"
 						: "在「设置 → 曲库与媒体」中导入"
-				).font(.caption)
+				).font(.iPod(12))
 			} else if vm.libraryState == .loading || vm.preparing {
 				ProgressView()
 				Text(menu.english ? "Loading…" : "正在加载…")
@@ -452,7 +449,7 @@ struct ClassicEmpty: View {
 					menu.english
 						? "Press center to retry"
 						: "按中心键重试"
-				).font(.caption)
+				).font(.iPod(12))
 			} else {
 				Image(systemName: "music.note.list").font(
 					.title)
@@ -465,11 +462,11 @@ struct ClassicEmpty: View {
 						? "Settings → Library & Media · MENU to go back"
 						: "设置 → 曲库与媒体 · 按 MENU 返回"
 				)
-				.font(.caption)
+				.font(.iPod(12))
 			}
 		}
 		.foregroundStyle(Color(white: 0.35))
-		.font(.subheadline)
+		.font(.iPod(15))
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.accessibilityIdentifier("classic.empty")
 	}

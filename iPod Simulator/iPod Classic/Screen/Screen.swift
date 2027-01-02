@@ -23,6 +23,7 @@ struct Screen: View {
 				.clipShape(RoundedRectangle(cornerRadius: 8))
 		}
 		.environment(\.colorScheme, .light)
+		.font(.iPod(17))
 		.dynamicTypeSize(.large)
 	}
 }

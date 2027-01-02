@@ -49,7 +49,7 @@ struct NanoPlaying: View {
 						)
 				}
 				if let error = vm.playbackError {
-					Text(error).lineLimit(2).font(.footnote)
+					Text(error).lineLimit(2).font(.iPod(12))
 						.padding(6).background(
 							.black.opacity(0.85)
 						)
@@ -120,11 +120,12 @@ struct NanoPlaying: View {
 	{
 		VStack(spacing: 0) {
 			Text(song.artist)
-			Text(song.name).bold().accessibilityIdentifier(
-				"nano.track.title")
+			Text(song.name).font(.iPod(21, weight: .bold))
+				.accessibilityIdentifier(
+					"nano.track.title")
 			Text(song.album)
 		}
-		.font(.system(size: 20))
+		.font(.iPod(20))
 		.lineLimit(1)
 		.shadow(color: .black, radius: 1.4, y: 1)
 		.padding(.horizontal, 7).padding(.top, 5)
@@ -141,11 +142,7 @@ struct NanoPlaying: View {
 						song.lyrics.joined(
 							separator: "\n")
 					)
-					.font(
-						.system(
-							size: 20,
-							weight: .medium)
-					)
+					.font(.iPod(20, weight: .medium))
 					.lineSpacing(5).shadow(radius: 1)
 					.padding(.horizontal, 12)
 					.frame(
@@ -176,7 +173,7 @@ struct NanoPlaying: View {
 					Text(
 						"\(vm.queue.cursor + 1) / \(count)"
 					)
-					.font(.system(size: 17)).shadow(
+					.font(.iPod(17)).shadow(
 						radius: 1
 					)
 					.position(x: 144, y: 98)
@@ -394,9 +391,8 @@ private struct NanoScrubber: View {
 							duration - time,
 							padMinutes: true))
 			}
-			.monospacedDigit().font(
-				.system(size: 17, weight: .bold)
-			).shadow(radius: 1)
+			.monospacedDigit().font(.iPod(17, weight: .bold))
+			.shadow(radius: 1)
 			NanoMeter(fraction: time / duration)
 		}
 		.frame(width: 256, height: 54)

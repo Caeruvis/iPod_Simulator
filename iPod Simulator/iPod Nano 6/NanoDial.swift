@@ -21,7 +21,7 @@ struct NanoDial: View {
 						.dateTime.month(.wide).day()
 							.weekday())
 				)
-				.font(.system(size: 21, weight: .medium))
+				.font(.iPod(21, weight: .medium))
 				.foregroundStyle(.secondary)
 				Text(
 					String(
@@ -29,13 +29,9 @@ struct NanoDial: View {
 						parts.hour ?? 0,
 						parts.minute ?? 0)
 				)
-				.font(
-					.system(
-						size: 91, weight: .thin,
-						design: .rounded)
-				).tracking(-6)
+				.font(.iPod(91, weight: .thin))
 				Text(String(format: "%02d", parts.second ?? 0))
-					.font(.system(size: 40, weight: .light))
+					.font(.iPod(40, weight: .light))
 					.foregroundStyle(.orange)
 			}.monospacedDigit().shadow(
 				color: .orange.opacity(0.5), radius: 6)
@@ -48,9 +44,8 @@ struct NanoDial: View {
 					)
 				)
 				.font(
-					.system(
-						size: 38, weight: .bold,
-						design: .monospaced))
+					.iPod(38, weight: .bold)
+						.monospacedDigit())
 				Text(
 					String(
 						format: "%02d:%02d",
@@ -58,15 +53,13 @@ struct NanoDial: View {
 						parts.minute ?? 0)
 				)
 				.font(
-					.system(
-						size: 90, weight: .bold,
-						design: .monospaced)
-				).tracking(-5)
+					.iPod(90, weight: .bold)
+						.monospacedDigit()
+				)
 				Text(String(format: ":%02d", parts.second ?? 0))
 					.font(
-						.system(
-							size: 39, weight: .bold,
-							design: .monospaced))
+						.iPod(39, weight: .bold)
+							.monospacedDigit())
 			}.foregroundStyle(
 				Color(red: 0.77, green: 0.91, blue: 1)
 			).mask(dotMatrix)
@@ -166,7 +159,7 @@ private struct NanoInstrument: View {
 					lineWidth: 1.5)
 				context.draw(
 					Text("\(date.day ?? 1)").font(
-						.system(size: 26, weight: .bold)
+						.iPod(26, weight: .bold)
 					).foregroundColor(.white),
 					at: CGPoint(x: 144, y: 56))
 			}
@@ -220,8 +213,8 @@ private struct NanoInstrument: View {
 								i))
 						: String(i == 0 ? 12 : i / 5)
 					let label = Text(n).font(
-						.system(
-							size: chrono ? 13 : 34,
+						.iPod(
+							chrono ? 13 : 34,
 							weight: .bold)
 					).foregroundColor(.white)
 					context.draw(
@@ -244,7 +237,7 @@ private struct NanoInstrument: View {
 						).prefix(1))
 				context.draw(
 					Text(stamp + "  \(date.day ?? 1)").font(
-						.system(size: 16, weight: .bold)
+						.iPod(16, weight: .bold)
 					)
 					.foregroundColor(.white),
 					at: CGPoint(x: 144, y: 204))
@@ -325,7 +318,7 @@ private struct NanoInstrument: View {
 		}
 		for i in labels.indices {
 			let label = Text(labels[i]).font(
-				.system(size: 11, weight: .bold)
+				.iPod(11, weight: .bold)
 			).foregroundColor(.black)
 			context.draw(
 				label,

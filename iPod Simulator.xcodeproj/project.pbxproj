@@ -27,7 +27,7 @@
 			path = "iPod Simulator";
 			sourceTree = "<group>";
 		};
-		A01D00000000000000000002 /* UI tests */ = {
+		A01D00000000000000000002 /* tests/UI */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = tests/UI;
 			sourceTree = "<group>";
@@ -45,7 +45,8 @@
 		A01D00000000000000000004 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -56,7 +57,7 @@
 			children = (
 				9C52E2B92E168D670001CEBE /* iPod Simulator */,
 				9C940FAF2E16953500071A9A /* iPod Simulator.app */,
-				A01D00000000000000000002 /* UI tests */,
+				A01D00000000000000000002 /* tests/UI */,
 				A01D00000000000000000001 /* UIRegression.xctest */,
 			);
 			sourceTree = "<group>";
@@ -88,18 +89,19 @@
 		};
 		A01D00000000000000000008 /* UIRegression */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A01D00000000000000000009 /* UIRegression configuration */;
+			buildConfigurationList = A01D00000000000000000009 /* Build configuration list for PBXNativeTarget "UIRegression" */;
 			buildPhases = (
 				A01D00000000000000000003 /* Sources */,
 				A01D00000000000000000004 /* Frameworks */,
 				A01D00000000000000000005 /* Resources */,
 			);
-			buildRules = ();
+			buildRules = (
+			);
 			dependencies = (
-				A01D00000000000000000007 /* App dependency */,
+				A01D00000000000000000007 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				A01D00000000000000000002 /* UI tests */,
+				A01D00000000000000000002 /* tests/UI */,
 			);
 			name = UIRegression;
 			productName = UIRegression;
@@ -116,12 +118,12 @@
 				LastSwiftUpdateCheck = 1630;
 				LastUpgradeCheck = 2630;
 				TargetAttributes = {
+					9CE7FF562DE3E30B00FC43E4 = {
+						CreatedOnToolsVersion = 16.3;
+					};
 					A01D00000000000000000008 = {
 						CreatedOnToolsVersion = 26.3;
 						TestTargetID = 9CE7FF562DE3E30B00FC43E4;
-					};
-					9CE7FF562DE3E30B00FC43E4 = {
-						CreatedOnToolsVersion = 16.3;
 					};
 				};
 			};
@@ -156,7 +158,8 @@
 		A01D00000000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -172,13 +175,14 @@
 		A01D00000000000000000003 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		A01D00000000000000000007 /* App dependency */ = {
+		A01D00000000000000000007 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 9CE7FF562DE3E30B00FC43E4 /* iPod Simulator */;
 			targetProxy = A01D00000000000000000006 /* PBXContainerItemProxy */;
@@ -314,8 +318,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = MacCatalyst.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "MacCatalyst.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -353,8 +357,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = MacCatalyst.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "MacCatalyst.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -438,7 +442,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A01D00000000000000000009 /* UIRegression configuration */ = {
+		A01D00000000000000000009 /* Build configuration list for PBXNativeTarget "UIRegression" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A01D0000000000000000000A /* Debug */,

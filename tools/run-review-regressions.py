@@ -39,6 +39,8 @@ def main():
             'CFBundleExecutable': 'Regression', 'CFBundleIdentifier': 'local.ipod.review-regression',
             'CFBundlePackageType': 'APPL', 'CFBundleName': 'Regression'}))
         (bundle / "broken.mp3").write_bytes(b"invalid mp3")
+        font = app / 'Fonts/MyriadPro-Regular.otf'
+        (bundle / font.name).write_bytes(font.read_bytes())
         cover = color_target(temporary / 'album-target.png')
         for name, duration in [('first', 15), ('second', 16), ('third', 17)]:
             tone(bundle / f'{name}.mp3', duration, art=cover if name == 'first' else None)
@@ -60,6 +62,8 @@ def main():
             'MusicPlayerFunction', 'PlaybackQueue', 'ClassicShuffle', 'MusicQueueIndex', 'PhotosLibrary', 'VolumeObserver', 'MediaLibrary', 'PersonalMusic', 'AlbumGrouping', 'BatteryPalette', 'WheelRotation', 'MarqueeLayout', 'AudioConversion']]
         sources.append(app / 'iPod Classic/ClassicNavigation.swift')
         sources.append(app / 'iPod Classic/Screen/ClassicSlide.swift')
+        sources.append(app / 'iPod Classic/Screen/TrackArtwork.swift')
+        sources.append(app / 'Fonts/PodFont.swift')
         sources.append(app / 'Models/Interaction.swift')
         sources.extend(app / 'iPod Shuffle 4' / file for file in [
             'ShuffleController.swift', 'SpeechRuns.swift', 'VoiceOver.swift', 'System/SystemSound.swift', 'System/BatteryNotice.swift'])

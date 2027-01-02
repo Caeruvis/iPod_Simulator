@@ -89,8 +89,8 @@ struct NanoRadio: View {
 			HStack(alignment: .firstTextBaseline, spacing: 4) {
 				Text(Self.frequency(radio.frequency))
 					.font(
-						.system(
-							size: compact ? 95 : 44,
+						.iPod(
+							compact ? 95 : 44,
 							weight: .bold)
 					)
 					.monospacedDigit().minimumScaleFactor(
@@ -99,14 +99,12 @@ struct NanoRadio: View {
 					.accessibilityIdentifier(
 						"nano.frequency")
 				Text("FM").font(
-					.system(
-						size: compact ? 26 : 18,
-						weight: .bold))
+					.iPod(compact ? 26 : 18, weight: .bold))
 			}
 			.foregroundStyle(.white.opacity(0.87)).lineLimit(1)
 			.frame(height: compact ? 106 : 61)
 			Text(radio.error ?? "模拟 FM · 仅播放调频底噪")
-				.font(.system(size: 17)).foregroundStyle(
+				.font(.iPod(17)).foregroundStyle(
 					.secondary
 				).lineLimit(1)
 		}
@@ -171,11 +169,8 @@ struct NanoRadio: View {
 				let major = value.isMultiple(of: 10)
 				if major {
 					let label = Text(String(value / 10))
-						.font(
-							.system(
-								size: 20,
-								weight: .bold)
-						).foregroundColor(.white)
+						.font(.iPod(20, weight: .bold))
+						.foregroundColor(.white)
 					ctx.draw(
 						label, at: CGPoint(x: x, y: 16))
 				}
@@ -393,7 +388,7 @@ struct NanoFitness: View {
 						systemName:
 							"clock.arrow.circlepath"
 					).foregroundStyle(.red)
-					Text("历史记录").bold()
+					Text("历史记录")
 					Spacer()
 					Image(systemName: "chevron.right")
 						.foregroundStyle(.red)
@@ -405,7 +400,7 @@ struct NanoFitness: View {
 					in: RoundedRectangle(cornerRadius: 10))
 			}
 			.accessibilityIdentifier("nano.fitness.history")
-			.font(.system(size: 20))
+			.font(.iPod(20, weight: .bold))
 		}
 		.padding(.horizontal, 8)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -439,7 +434,7 @@ struct NanoFitness: View {
 		VStack(spacing: 12) {
 			Image(systemName: "figure.walk").font(.largeTitle)
 				.foregroundStyle(.white)
-			Text(text).font(.subheadline).multilineTextAlignment(
+			Text(text).font(.iPod(14)).multilineTextAlignment(
 				.center)
 			if let action {
 				Button(action) { log.refresh(request: true) }
@@ -452,7 +447,7 @@ struct NanoFitness: View {
 
 	private var walk: some View {
 		VStack(spacing: 6) {
-			Text("今日 \(log.steps) 步").font(.title2.bold())
+			Text("今日 \(log.steps) 步").font(.iPod(21, weight: .bold))
 				.foregroundStyle(.green)
 			TimelineView(.periodic(from: .now, by: 1)) { tick in
 				let current = log.current(at: tick.date)
@@ -465,8 +460,8 @@ struct NanoFitness: View {
 				"体重  \(log.weight) kg", value: $log.weight,
 				in: 20 ... 250
 			)
-			.font(.caption).disabled(log.started != nil)
-			Text("按中速步行和计时长度估算").font(.caption2).foregroundStyle(
+			.font(.iPod(11)).disabled(log.started != nil)
+			Text("按中速步行和计时长度估算").font(.iPod(11)).foregroundStyle(
 				.secondary)
 			Button(log.started == nil ? "开始步行" : "结束并保存") {
 				log.toggle(at: .now)
@@ -500,13 +495,13 @@ struct NanoHistory: View {
 									.hour()
 									.minute()
 							)
-							.font(.caption)
+							.font(.iPod(11))
 							.foregroundStyle(
 								.secondary)
 							Text(
 								"\(record.steps) 步 · \(playbackTime(record.duration)) · 约 \(Int(record.kilocalories.rounded())) 千卡"
 							)
-							.font(.subheadline)
+							.font(.iPod(14))
 						}.frame(
 							maxWidth: .infinity,
 							alignment: .leading)

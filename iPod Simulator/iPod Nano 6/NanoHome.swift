@@ -77,11 +77,7 @@ struct NanoHome: View {
 		}
 		.overlay(alignment: .bottom) {
 			Text(app.rawValue)
-				.font(
-					.system(
-						size: small ? 17 : 25,
-						weight: .bold)
-				)
+				.font(.iPod(small ? 17 : 25, weight: .bold))
 				.foregroundStyle(.white)
 				.lineLimit(1).minimumScaleFactor(0.7)
 				.frame(

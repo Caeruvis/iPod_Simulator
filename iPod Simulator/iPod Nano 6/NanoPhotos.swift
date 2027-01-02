@@ -150,7 +150,7 @@ struct NanoPhotoViewer: View {
 	private var top: some View {
 		ZStack {
 			Text("\(nano.photo + 1) / \(vm.pictures.count)")
-				.font(.system(size: 19, weight: .bold)).shadow(
+				.font(.iPod(19, weight: .bold)).shadow(
 					radius: 1, y: 1
 				)
 				.accessibilityIdentifier("nano.photo.position")

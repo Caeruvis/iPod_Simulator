@@ -74,7 +74,7 @@ struct ClickWheel: View {
 		VStack(spacing: 60) {
 			Text("MENU")
 				.foregroundStyle(.button)
-				.font(.custom("MyriadPro-Regular", size: 15))
+				.font(.iPod(15))
 				.padding(10)
 			HStack(spacing: 140) {
 				transport_icon("backward.end.alt.fill")

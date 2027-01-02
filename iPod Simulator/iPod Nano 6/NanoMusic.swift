@@ -28,18 +28,16 @@ struct NanoRow: View {
 				VStack(alignment: .leading, spacing: 2) {
 					if let subtitle {
 						NanoListName(text: title).font(
-							.system(
-								size: 23,
-								weight: .bold))
+							.iPod(23, weight: .bold)
+						)
 						NanoListName(text: subtitle)
-							.font(.system(size: 20))
+							.font(.iPod(20))
 							.foregroundStyle(
 								.secondary)
 					} else {
 						Text(title).font(
-							.system(
-								size: 23,
-								weight: .bold))
+							.iPod(23, weight: .bold)
+						)
 					}
 				}.lineLimit(1)
 				Spacer(minLength: 3)
@@ -47,9 +45,7 @@ struct NanoRow: View {
 					NanoSwitch(enabled: toggle)
 				} else if let value {
 					Text(value).font(
-						.system(
-							size: 19,
-							weight: .semibold)
+						.iPod(19, weight: .semibold)
 					)
 					.foregroundStyle(
 						Color(
@@ -192,7 +188,7 @@ private struct NanoSwitch: View {
 				handle
 			}
 			Text(enabled ? "ON" : "OFF").font(
-				.system(size: 15, weight: .bold)
+				.iPod(15, weight: .bold)
 			)
 			.foregroundStyle(enabled ? .white : .gray).frame(
 				width: 42)
@@ -239,10 +235,10 @@ struct NanoEmpty: View {
 			} else {
 				Text(message)
 			}
-			Text("可在 Classic 的设置中导入媒体").font(.caption)
+			Text("可在 Classic 的设置中导入媒体").font(.iPod(11))
 				.foregroundStyle(.secondary)
 		}
-		.font(.body)
+		.font(.iPod(16))
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.contentShape(Rectangle()).nanoHomeHold()
 	}
@@ -343,7 +339,7 @@ struct NanoTracks: View {
 		} else {
 			VStack(spacing: 0) {
 				if let error = vm.playbackError {
-					Text(error).font(.caption)
+					Text(error).font(.iPod(11))
 						.foregroundStyle(.red)
 						.lineLimit(2).padding(5)
 				}
@@ -386,9 +382,8 @@ struct NanoTracks: View {
 								letters[index]
 									.label
 							).font(
-								.system(
-									size:
-										78,
+								.iPod(
+									78,
 									weight:
 										.bold
 								)
@@ -445,8 +440,7 @@ struct NanoTracks: View {
 			}
 		} label: {
 			HStack {
-				Text("随机播放").font(
-					.system(size: 23, weight: .bold))
+				Text("随机播放").font(.iPod(23, weight: .bold))
 				Image(systemName: "shuffle").foregroundStyle(
 					.secondary)
 				Spacer()

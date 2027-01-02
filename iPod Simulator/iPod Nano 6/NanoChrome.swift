@@ -82,7 +82,7 @@ struct NanoGlassButton: ButtonStyle {
 	func makeBody(configuration: Configuration) -> some View
 	{
 		configuration.label
-			.font(.system(size: 21, weight: .bold))
+			.font(.iPod(21, weight: .bold))
 			.foregroundStyle(.white)
 			.shadow(color: .black.opacity(0.8), radius: 1, y: -1)
 			.frame(maxWidth: .infinity, minHeight: 48)

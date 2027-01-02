@@ -25,6 +25,8 @@ struct ReviewRegression {
     await test_classic()
     await test_release_behaviors()
     test_classic_motion()
+    test_classic_artwork()
+    test_pod_fonts()
     test_in_device_preferences()
     await test_shuffle()
     await test_nano_and_preferences()

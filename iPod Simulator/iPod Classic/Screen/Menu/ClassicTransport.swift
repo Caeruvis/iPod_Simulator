@@ -28,7 +28,7 @@ struct ClassicTransport: View {
 					? ClassicMeter.blue
 					: ClassicMeter.silver
 				Text(menu.label(mode.title))
-					.font(.system(size: 14, weight: .bold))
+					.font(.iPod(14, weight: .bold))
 					.foregroundStyle(
 						active ? .white : .black
 					)
@@ -87,7 +87,7 @@ struct ClassicTransport: View {
 			)
 			.accessibilityIdentifier("classic.remaining")
 		}
-		.font(.caption.monospacedDigit())
+		.font(.iPod(12).monospacedDigit())
 		.foregroundStyle(.gray)
 		.lineLimit(1).minimumScaleFactor(0.65)
 	}

@@ -70,6 +70,11 @@ extension ReviewRegression {
       return [-58.0, 0, 58.0].allSatisfy { abs(face.rotation(side: $0)) <= 90 }
         && face.showsTracks == (angle >= 90)
     }, "the visible side never shows mirrored text")
+    let centers = (0...180).map { 96 + ClassicAlbumFace(angle: Double($0)).verticalOffset }
+    expect(centers.first == 74 && centers.last == 96,
+           "the front leaves room for its caption and the open track list is centered")
+    expect(zip(centers, centers.dropFirst()).allSatisfy { $1 >= $0 && $1 - $0 < 0.2 },
+           "the album moves continuously through the edge-on turn")
     var second = closed
     second.cursor = 1
     open.albumRow = 2

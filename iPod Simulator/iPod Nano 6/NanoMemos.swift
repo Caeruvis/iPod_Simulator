@@ -48,11 +48,11 @@ struct NanoMemos: View {
 			)
 			.accessibilityIdentifier("nano.record")
 			if let error = memos.error {
-				Text(error).font(.caption).foregroundStyle(
+				Text(error).font(.iPod(11)).foregroundStyle(
 					.orange)
 			}
 			if memos.files.isEmpty {
-				Text("暂无录音").font(.footnote).foregroundStyle(
+				Text("暂无录音").font(.iPod(12)).foregroundStyle(
 					.secondary
 				).frame(maxHeight: .infinity)
 			} else {
@@ -86,7 +86,9 @@ struct NanoMemos: View {
 											: "play.fill"
 									)
 									.font(
-										.caption
+										.iPod(
+											11
+										)
 									)
 									.lineLimit(
 										1

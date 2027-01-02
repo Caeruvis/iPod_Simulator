@@ -36,9 +36,9 @@ private struct SongRowView: View {
 			ClassicArtwork(song: song, size: 40)
 
 			VStack(alignment: .leading, spacing: 4) {
-				Text(song.name).font(.body)
+				Text(song.name).font(.iPod(17))
 				Text("\(song.artist) - \(song.album)").font(
-					.caption)
+					.iPod(12))
 			}
 			.lineLimit(1)
 			Spacer(minLength: 0)

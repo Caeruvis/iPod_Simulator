@@ -36,6 +36,7 @@ struct CoverFlowEffect: View {
 		.frame(width: 288, height: 192)
 		.background(.white)
 		.clipped()
+		.contentShape(.accessibility, Rectangle())
 		.onChange(of: page) { old, new in
 			guard !reduceMotion,
 				old.cursor != new.cursor
@@ -87,7 +88,8 @@ private struct CoverDeck: View {
 	let turningAlbum: Int
 	let rowSelection: Int
 	let showCaption: Bool
-	private let cover_size: CGFloat = 96
+	// Estimated from the classic's 4:3 LCD. Rotate about the artwork itself.
+	private let cover_size: CGFloat = 120
 	private let open_card_width: CGFloat = 214
 	private let open_card_height: CGFloat = 150
 
@@ -101,6 +103,12 @@ private struct CoverDeck: View {
 			}
 		}
 		.frame(width: 288, height: 192)
+		.overlay(alignment: .bottom) {
+			if showCaption, opening < 0.04,
+				vm.albums.indices.contains(selection) {
+				caption(vm.albums[selection])
+			}
+		}
 	}
 
 	private func card(_ album: AlbumGroup, at index: Int) -> some View
@@ -108,58 +116,55 @@ private struct CoverDeck: View {
 		let delta = Double(index) - position
 		let distance = abs(delta)
 		let direction = delta < 0 ? -1.0 : 1.0
-		let side = sin(min(1, distance) * .pi / 2)
-		let x = direction * (side * 66 + max(0, distance - 1) * 23)
+		let travel = min(1, distance)
+		let side = sin(travel * .pi / 2)
+		let x = direction * (travel * 70 + max(0, distance - 1) * 27)
 		let selected = turningAlbum == index
 		let flip = selected ? opening : 0
 		let face = ClassicAlbumFace(angle: 180 * flip)
 		let rotation = face.rotation(side: -direction * side * 58)
 		let scale =
 			face.showsTracks
-			? 0.52 + 0.48 * flip : 1.08 - 0.18 * side + 0.14 * flip
+			? 0.52 + 0.48 * flip : 1 - 0.36 * travel
 		let away = selected ? 0 : opening
 		return Group {
 			if face.showsTracks {
 				album_back(album)
 			} else {
-				albumFront(album, selected: index == selection)
+				albumFront(album)
 			}
 		}
 		.rotation3DEffect(
 			.degrees(rotation), axis: (x: 0, y: 1, z: 0),
-			perspective: 0.58 - 0.30 * flip
+			perspective: 0.46 - 0.18 * flip
 		)
 		.scaleEffect(scale)
 		.offset(
 			x: x + direction * 144 * away,
-			y: face.showsTracks
-				? 0 : -3 * (1 - 2 * flip)
+			y: face.verticalOffset
 		)
 		.zIndex(10 - distance + flip)
 	}
 
-	private func albumFront(_ album: AlbumGroup, selected: Bool)
-		-> some View
+	private func albumFront(_ album: AlbumGroup) -> some View
 	{
 		let song = album.artworkIndex.flatMap { index in
 			vm.songs.indices.contains(index) ? vm.songs[index] : nil
 		}
-		return VStack(spacing: 0) {
-			ClassicArtwork(
-				song: song, size: cover_size,
-				presentation: .coverFlow)
-			if selected && showCaption && opening < 0.04 {
-				VStack(spacing: 0) {
-					Text(album.name).foregroundStyle(.black)
-					Text(album.artist).foregroundStyle(
-						.gray)
-				}
-				.font(.custom("MyriadPro-Regular", size: 10.5))
-				.lineLimit(1)
-				.frame(width: 178)
-			}
+		return ClassicArtwork(
+			song: song, size: cover_size, presentation: .jacket)
+	}
+
+	private func caption(_ album: AlbumGroup) -> some View
+	{
+		VStack(spacing: 2) {
+			Text(album.name).font(.iPod(15, weight: .semibold))
+			Text(album.artist).font(.iPod(14))
 		}
-		.frame(width: cover_size, height: 158, alignment: .top)
+		.foregroundStyle(.black)
+		.lineLimit(1)
+		.frame(width: 264, height: 34)
+		.padding(.bottom, 9)
 	}
 
 	private func album_back(_ album: AlbumGroup) -> some View
@@ -167,20 +172,11 @@ private struct CoverDeck: View {
 		VStack(spacing: 0) {
 			VStack(spacing: 0) {
 				Text(album.name)
-					.font(
-						.custom(
-							"MyriadPro-Regular",
-							size: 13)
-					)
-					.fontWeight(.semibold)
+					.font(.iPod(13, weight: .semibold))
 					.foregroundStyle(.black)
 					.lineLimit(1)
 				Text(album.artist)
-					.font(
-						.custom(
-							"MyriadPro-Regular",
-							size: 10)
-					)
+					.font(.iPod(10))
 					.foregroundStyle(.gray)
 					.lineLimit(1)
 			}
@@ -276,7 +272,7 @@ private struct CoverDeck: View {
 					.font(.system(size: 7))
 			}
 		}
-		.font(.custom("MyriadPro-Regular", size: 10.5))
+		.font(.iPod(10.5))
 		.foregroundStyle(is_selected ? .white : .black)
 		.padding(.horizontal, 6)
 		.frame(height: 23)

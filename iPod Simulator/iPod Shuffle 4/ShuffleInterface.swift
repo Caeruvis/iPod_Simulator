@@ -35,13 +35,14 @@ struct iPodShuffle: View {
 	@ViewBuilder private var status: some View {
 		if let selection = controller.candidate {
 			Label(selection.name, systemImage: "music.note.list")
-				.lineLimit(1).font(.headline)
+				.lineLimit(1).iPodTextStyle(.headline)
 				.accessibilityElement(children: .combine)
 				.accessibilityIdentifier("shuffle.selection")
 				.accessibilityValue(selection.name)
 		} else if let error = vm.playbackError {
-			Text(error).font(.caption).lineLimit(2).foregroundStyle(
-				.red)
+			Text(error).iPodTextStyle(.caption1).lineLimit(2)
+				.foregroundStyle(
+					.red)
 		}
 	}
 
@@ -63,8 +64,7 @@ struct iPodShuffle: View {
 					.accessibilityLabel("重复播放")
 					.tag(ShuffleSwitch.repeatAll).font(
 						.system(size: 10))
-				Text("OFF").tag(ShuffleSwitch.off).font(
-					.custom("MyriadPro-Regular", size: 10))
+				Text("OFF").tag(ShuffleSwitch.off)
 			}
 			.frame(width: 100, height: 28)
 			.pickerStyle(.segmented)

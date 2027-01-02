@@ -115,6 +115,7 @@ struct NanoInterface: View {
 		.background(.black)
 		.foregroundStyle(.white)
 		.tint(.cyan)
+		.font(.iPod(16))
 		.dynamicTypeSize(.medium)
 		.environment(\.colorScheme, .dark)
 		.rotationEffect(
@@ -339,7 +340,7 @@ struct NanoInterface: View {
 			VStack(spacing: 14) {
 				Image(systemName: "timer").font(.largeTitle)
 					.foregroundStyle(.orange)
-				Text("计时结束").font(.title2.bold())
+				Text("计时结束").font(.iPod(21, weight: .bold))
 				Text("关闭").foregroundStyle(.white).padding(
 					.horizontal, 35
 				).padding(.vertical, 9)
@@ -356,7 +357,7 @@ struct NanoInterface: View {
 		return ZStack {
 			if let page {
 				Text(page.title).lineLimit(1)
-					.font(.system(size: 20, weight: .bold))
+					.font(.iPod(20, weight: .bold))
 					.padding(.leading, 12).padding(
 						.trailing, 72
 					)
@@ -374,7 +375,7 @@ struct NanoInterface: View {
 						format: .dateTime.hour()
 							.minute()
 					)
-					.font(.system(size: 18, weight: .bold))
+					.font(.iPod(18, weight: .bold))
 				}
 			}
 			HStack(spacing: 7) {

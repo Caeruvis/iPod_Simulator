@@ -33,7 +33,7 @@ struct NanoGenius: View {
 					false)
 			}
 			if let error = vm.playbackError {
-				Text(error).font(.footnote).foregroundStyle(
+				Text(error).font(.iPod(12)).foregroundStyle(
 					.red
 				).lineLimit(2)
 					.frame(
@@ -101,9 +101,9 @@ struct NanoGenius: View {
 			.nanoHomeHold()
 			VStack(spacing: 0) {
 				Text(mix.name + " 混曲").font(
-					.system(size: 22, weight: .bold))
+					.iPod(22, weight: .bold))
 				Text(names.joined(separator: "、")).font(
-					.system(size: 19))
+					.iPod(19))
 			}
 			.lineLimit(1).shadow(color: .black, radius: 1.5, y: 1)
 			.padding(8).frame(maxHeight: .infinity, alignment: .top)
@@ -141,9 +141,7 @@ struct NanoMixList: View {
 							choice, player: vm)
 					} label: {
 						Text(choice.rawValue).font(
-							.system(
-								size: 17,
-								weight: .bold)
+							.iPod(17, weight: .bold)
 						).foregroundStyle(.white)
 							.frame(
 								maxWidth:

@@ -28,11 +28,7 @@ struct TopBarView: View {
 					.accessibilityLabel(current_menu_title)
 					.accessibilityIdentifier(
 						"classic.title"
-					).font(
-						.custom(
-							"MyriadPro-Regular",
-							size: 15)
-					).padding(.leading, 5)
+					).font(.iPod(15)).padding(.leading, 5)
 
 				Spacer()
 

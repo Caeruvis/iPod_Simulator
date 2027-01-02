@@ -63,6 +63,7 @@ struct ContentView: View {
 				.zIndex(2)
 			}
 		}
+		.iPodTextStyle(.body)
 		.environmentObject(classic)
 		.environmentObject(nano)
 		.environmentObject(radio)
@@ -171,14 +172,14 @@ struct SettingsView: View {
 	var body: some View {
 		VStack(alignment: .leading) {
 			Text("设置")
-				.font(.title)
+				.iPodTextStyle(.title1)
 				.foregroundStyle(.dynamicTextBlack)
 				.padding()
 			Divider()
 
 			VStack(alignment: .leading, spacing: 8) {
 				Text("选择设备风格")
-					.font(.headline)
+					.iPodTextStyle(.headline)
 					.foregroundStyle(.dynamicTextBlack)
 				ForEach(DeviceStyle.allCases) { device in
 					let checked = settings.device == device
@@ -236,6 +237,7 @@ struct LibraryManager: View {
 				librarySection
 				photoSection
 			}
+			.iPodTextStyle(.body)
 			.navigationTitle("曲库与媒体")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
@@ -243,6 +245,7 @@ struct LibraryManager: View {
 					placement: .confirmationAction
 				) {
 					Button("完成") { dismiss() }
+						.iPodTextStyle(.headline)
 						.accessibilityIdentifier(
 							"app.done")
 				}
@@ -330,9 +333,10 @@ struct LibraryManager: View {
 				Link("更改照片访问权限", destination: settings)
 			}
 		} header: {
-			Text("照片与视频")
+			Text("照片与视频").iPodTextStyle(.footnote)
 		} footer: {
-			Text("只显示允许访问的照片和视频。你也可以继续从文件导入。")
+			Text("只显示允许访问的照片和视频。你也可以继续从文件导入。").iPodTextStyle(
+				.footnote)
 		}
 	}
 
@@ -347,7 +351,8 @@ struct LibraryManager: View {
 						? "\(vm.songs.count) 首 · \(vm.albums.count) 张专辑 · \(vm.playlists.count) 个列表"
 						: vm.libraryState.message
 				)
-				.font(.footnote).foregroundStyle(.secondary)
+				.iPodTextStyle(.footnote).foregroundStyle(
+					.secondary)
 			}
 			LabeledContent(
 				"Apple Music 权限", value: vm.authorization.title)
@@ -393,15 +398,15 @@ struct LibraryManager: View {
 						"playlist.create")
 			}
 			if let error = importError ?? vm.notice {
-				Text(error).foregroundStyle(.secondary).font(
-					.footnote)
+				Text(error).foregroundStyle(.secondary)
+					.iPodTextStyle(.footnote)
 			}
 		} header: {
-			Text("媒体来源")
+			Text("媒体来源").iPodTextStyle(.footnote)
 		} footer: {
 			Text(
 				"导入会保留原文件，在本机存储副本。导入音频后使用本地曲库。Apple Music 仅访问个人曲库，音量由系统控制。"
-			)
+			).iPodTextStyle(.footnote)
 		}
 	}
 }
@@ -416,7 +421,7 @@ private struct PlaylistEditor: View {
 		Form {
 			TextField("列表名称", text: $title).accessibilityIdentifier(
 				"playlist.title")
-			Section("按选择顺序播放") {
+			Section {
 				ForEach(vm.songs.indices, id: \.self) { index in
 					let song = vm.songs[index]
 					Button {
@@ -444,10 +449,12 @@ private struct PlaylistEditor: View {
 								Text(
 									song
 										.artist
-								).font(.caption)
-									.foregroundStyle(
-										.secondary
-									)
+								).iPodTextStyle(
+									.caption1
+								)
+								.foregroundStyle(
+									.secondary
+								)
 							}
 							Spacer()
 							if let position =
@@ -464,20 +471,25 @@ private struct PlaylistEditor: View {
 					.accessibilityIdentifier(
 						"playlist.select.\(index)")
 				}
+			} header: {
+				Text("按选择顺序播放").iPodTextStyle(.footnote)
 			}
 		}
+		.iPodTextStyle(.body)
 		.navigationTitle("新建播放列表")
 		.toolbar {
 			Button("保存") {
 				vm.savePlaylist(name: title, indices: order)
 				dismiss()
-			}.accessibilityIdentifier("playlist.save")
-				.disabled(
-					order.isEmpty
-						|| title.trimmingCharacters(
-							in:
-								.whitespacesAndNewlines
-						).isEmpty)
+			}.iPodTextStyle(.headline).accessibilityIdentifier(
+				"playlist.save"
+			)
+			.disabled(
+				order.isEmpty
+					|| title.trimmingCharacters(
+						in:
+							.whitespacesAndNewlines
+					).isEmpty)
 		}
 		.onChange(of: vm.libraryRevision) { _, _ in dismiss() }
 	}

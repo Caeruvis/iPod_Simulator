@@ -49,8 +49,8 @@ struct AnalogFace: View {
 				let angle = Double(hour) * .pi / 6
 				let label = Text(String(hour))
 					.font(
-						.system(
-							size: radius * 0.25,
+						.iPod(
+							radius * 0.25,
 							weight: .semibold)
 					)
 					.foregroundColor(.black)
@@ -149,11 +149,7 @@ private struct NanoWatch: View {
 						Text(
 							"\(nano.face.rawValue + 1) / \(NanoFace.allCases.count)"
 						)
-						.font(
-							.system(
-								size: 19,
-								weight: .bold)
-						)
+						.font(.iPod(19, weight: .bold))
 						.frame(width: 104, height: 45)
 						.contentShape(Rectangle())
 					}.accessibilityIdentifier("nano.world")
@@ -239,8 +235,12 @@ struct NanoWorld: View {
 						if let zone = TimeZone(
 							identifier: identifier) {
 							HStack {
-								Text(city)
-									.bold()
+								Text(city).font(
+									.iPod(
+										21,
+										weight:
+											.bold
+									))
 								Spacer()
 								Text(
 									WorldClock
@@ -256,14 +256,12 @@ struct NanoWorld: View {
 									"nano.zone."
 										+ identifier
 								)
-							}.font(
-								.system(
-									size: 21
-								)
-							).frame(height: 64)
-								.padding(
-									.horizontal,
-									12)
+							}.font(.iPod(21)).frame(
+								height: 64
+							)
+							.padding(
+								.horizontal,
+								12)
 							Divider()
 						}
 					}
@@ -336,8 +334,8 @@ private struct NanoStopwatch: View {
 								"单圈成绩")
 						}
 						.font(
-							.system(
-								size: 19,
+							.iPod(
+								19,
 								weight:
 									.semibold
 							)
@@ -407,19 +405,18 @@ struct NanoLaps: View {
 										)
 								)
 							).monospacedDigit()
-						}.font(
-							.system(
-								size: 21,
-								weight: .bold)
-						)
-						.padding(.horizontal, 12).frame(
-							height: 64
-						)
-						.accessibilityElement(
-							children: .combine
-						)
-						.accessibilityIdentifier(
-							"nano.lap.\(n)")
+						}.font(.iPod(21, weight: .bold))
+							.padding(
+								.horizontal, 12
+							).frame(
+								height: 64
+							)
+							.accessibilityElement(
+								children:
+									.combine
+							)
+							.accessibilityIdentifier(
+								"nano.lap.\(n)")
 						Divider()
 					}
 				}
@@ -454,7 +451,7 @@ private struct NanoCountdown: View {
 			} else {
 				VStack(spacing: 0) {
 					Text("计时器").foregroundStyle(.gray).font(
-						.system(size: 18, weight: .bold)
+						.iPod(18, weight: .bold)
 					)
 					.padding(.top, 6).nanoHomeHold()
 					HStack(spacing: 0) {
@@ -532,7 +529,7 @@ private struct NanoCountdown: View {
 		return Picker(label, selection: part) {
 			ForEach(0 ..< count, id: \.self) { value in
 				Text(String(format: "%02d", value) + label)
-					.font(.system(size: 25, weight: .bold))
+					.font(.iPod(25, weight: .bold))
 					.foregroundStyle(.white).tag(value)
 			}
 		}.pickerStyle(.wheel).frame(width: 96, height: 156).clipped()
@@ -576,10 +573,9 @@ private struct NanoDigits: View {
 	private var digits: some View {
 		HStack(alignment: .firstTextBaseline, spacing: 1) {
 			Text(playbackTime(seconds, padMinutes: true))
-				.font(.system(size: 88, weight: .bold))
-				.tracking(-6)
+				.font(.iPod(88, weight: .bold))
 			Text(String(format: ".%02d", Int(seconds * 100) % 100))
-				.font(.system(size: 26, weight: .bold))
+				.font(.iPod(26, weight: .bold))
 		}.monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
 			.foregroundStyle(
 				LinearGradient(
@@ -618,7 +614,7 @@ private struct NanoDigits: View {
 						)
 				)
 				.accessibilityIdentifier(identifier)
-			Text(title).font(.system(size: 18, weight: .semibold))
+			Text(title).font(.iPod(18, weight: .semibold))
 				.foregroundStyle(.gray)
 				.position(x: 144, y: 18)
 		}.frame(height: 201).clipped().contentShape(Rectangle())

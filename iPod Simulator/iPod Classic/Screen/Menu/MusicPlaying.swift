@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// The LCD, jacket and transport use the original Classic point sizes.
-/// Only the five-line metadata column retains the newer player typography.
 struct MusicPlaying: View {
 	@ObservedObject var vm: MusicPlayerViewModel
 	@EnvironmentObject private var menu: MenuCase
@@ -36,7 +35,12 @@ struct MusicPlaying: View {
 					HStack(spacing: 10) {
 						ClassicArtwork(
 							song: song, size: 100,
-							presentation: .jacket)
+							presentation: .jacket
+						)
+						.rotation3DEffect(
+							.degrees(15),
+							axis: (x: 0, y: 1, z: 0)
+						)
 						metadata(song)
 							.scaleEffect(0.9)
 							.frame(
@@ -85,7 +89,7 @@ struct MusicPlaying: View {
 		VStack(alignment: .leading, spacing: 0) {
 			MarqueeText(
 				text: song.name,
-				font: .system(size: 16, weight: .bold),
+				font: .iPod(16, weight: .bold),
 				height: 20, behavior: .overflowAfterPause
 			)
 			.foregroundStyle(.black)
@@ -120,7 +124,7 @@ struct MusicPlaying: View {
 			.accessibilityIdentifier("classic.position")
 		}
 		.frame(width: 154, alignment: .leading)
-		.font(.system(size: 13.5, weight: .medium))
+		.font(.iPod(13.5, weight: .medium))
 		.foregroundStyle(Color(white: 0.17))
 		.lineLimit(1)
 		.id(vm.playbackEntry)
@@ -144,7 +148,7 @@ struct MusicPlaying: View {
 				_, line in proxy.scrollTo(line, anchor: .top)
 			}
 		}
-		.font(.system(size: 13.5))
+		.font(.iPod(13.5))
 		.accessibilityElement(children: .contain)
 		.accessibilityValue(
 			"\(menu.lyricLine + 1) / \(song.lyrics.count)"
@@ -156,7 +160,8 @@ struct MusicPlaying: View {
 	private func details(_ song: Song) -> some View
 	{
 		VStack(spacing: 8) {
-			Text(song.name).font(.headline).lineLimit(1)
+			Text(song.name).font(.iPod(17, weight: .semibold))
+				.lineLimit(1)
 			detail("艺人", song.artist)
 			detail("专辑", song.album)
 			detail("作曲者", song.composer)
@@ -165,7 +170,7 @@ struct MusicPlaying: View {
 				menu.english ? "Source" : "来源",
 				menu.label(vm.source.rawValue))
 		}
-		.font(.system(size: 14))
+		.font(.iPod(14))
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(menu.label(layer.rawValue))
 		.accessibilityIdentifier("classic.layer")

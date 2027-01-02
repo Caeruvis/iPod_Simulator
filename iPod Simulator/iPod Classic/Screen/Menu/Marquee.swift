@@ -9,7 +9,7 @@ import SwiftUI
 
 struct MarqueeText: View {
 	let text: String
-	var font: Font = .title3
+	var font: Font = .iPod(20)
 	var height: CGFloat = 30
 	var behavior: MarqueeLayout.Behavior = .characterLimitOrOverflow
 	let speed: CGFloat = 40
@@ -113,7 +113,7 @@ struct MarqueeText: View {
 struct MarqueeTest: View {
 	var body: some View {
 		VStack(spacing: 20) {
-			Text("正在播放").font(.title2)
+			Text("正在播放").font(.iPod(22))
 			MarqueeText(
 				text: "大地の閾を探して -Looking for Edge of Ground-"
 			)

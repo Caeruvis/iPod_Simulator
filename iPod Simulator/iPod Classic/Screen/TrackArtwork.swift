@@ -31,7 +31,7 @@ struct TrackArtwork: View {
 /// Resolve the image once so a cover and its reflection change together.
 struct ClassicArtwork: View {
 	enum Presentation {
-		case tile, jacket, coverFlow
+		case tile, jacket
 	}
 
 	let song: Song?
@@ -107,36 +107,12 @@ struct ClassicArtwork: View {
 		case .tile:
 			artwork
 		case .jacket:
+			// Both screens tilt the cover and its reflection as one unit.
 			ZStack {
 				artwork
 				artwork.scaleEffect(y: -1)
 					.mask(reflection)
 					.offset(y: size)
-			}
-			.rotation3DEffect(
-				.degrees(15), axis: (x: 0, y: 1, z: 0))
-		case .coverFlow:
-			VStack(spacing: 0) {
-				artwork.overlay(
-					Rectangle().stroke(
-						.black.opacity(0.14),
-						lineWidth: 0.6)
-				)
-				.shadow(
-					color: .black.opacity(0.42), radius: 3,
-					y: 2)
-				artwork.scaleEffect(y: -1)
-					.mask(
-						LinearGradient(
-							colors: [
-								.white.opacity(
-									0.3),
-								.clear
-							], startPoint: .top,
-							endPoint: .bottom)
-					)
-					.frame(height: 22, alignment: .top)
-					.clipped()
 			}
 		}
 	}

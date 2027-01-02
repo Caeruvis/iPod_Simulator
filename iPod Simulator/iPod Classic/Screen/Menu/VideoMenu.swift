@@ -132,7 +132,7 @@ struct VideoView: View {
 			Text(
 				menu.current_video?.title ?? "视频"
 			)
-			.font(.custom("MyriadPro-Regular", size: 12))
+			.font(.iPod(12))
 			.foregroundStyle(.white)
 			.lineLimit(1)
 
@@ -205,7 +205,7 @@ struct VideoView: View {
 										- safe_current,
 									0)))
 				}
-				.font(.system(size: 9, design: .monospaced))
+				.font(.iPod(9).monospacedDigit())
 				.foregroundStyle(.white)
 			}
 			.padding(.horizontal, 9)

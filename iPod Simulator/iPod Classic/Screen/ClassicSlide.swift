@@ -173,6 +173,13 @@ struct ClassicCoverMotion {
 struct ClassicAlbumFace {
 	let angle: Double
 	var showsTracks: Bool { angle >= 90 }
+
+	// The artwork is centered at y = 74 in the 192 pt pane. The track list
+	// uses the whole pane, so move its center to y = 96 during the turn.
+	var verticalOffset: Double {
+		-22 * (1 - angle / 180)
+	}
+
 	func rotation(side: Double) -> Double
 	{
 		// Blend the side tilt into the front only. At the edge, both faces

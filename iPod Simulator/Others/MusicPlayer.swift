@@ -21,9 +21,8 @@ struct MusicPlayerView: View {
 					.cornerRadius(12)
 					.shadow(radius: 5)
 
-				Text((vm.current_song?.name ?? "暂无歌曲")).font(
-					.title2
-				).bold()
+				Text((vm.current_song?.name ?? "暂无歌曲"))
+					.iPodTextStyle(.title2).bold()
 				Text((vm.current_song?.artist ?? ""))
 					.foregroundColor(
 						.gray)
@@ -43,7 +42,7 @@ struct MusicPlayerView: View {
 					Spacer()
 					Text(playbackTime(vm.duration))
 				}
-				.font(.caption)
+				.iPodTextStyle(.caption1)
 				.padding(.horizontal)
 
 				HStack(spacing: 30) {
@@ -109,6 +108,7 @@ struct MusicPlayerView: View {
 				}
 			}
 		}
+		.iPodTextStyle(.body)
 		.sheet(isPresented: $vm.show_playlist) {
 			PlaylistView(vm: vm)
 		}
@@ -150,7 +150,9 @@ struct PlaylistView: View {
 										.album
 										?? "")
 							)
-							.font(.caption)
+							.iPodTextStyle(
+								.caption1
+							)
 							.foregroundColor(.gray)
 						}
 					}
@@ -163,15 +165,19 @@ struct PlaylistView: View {
 							song: song, size: 50
 						).cornerRadius(6)
 						VStack(alignment: .leading) {
-							Text(song.name).font(
-								.headline)
+							Text(song.name)
+								.iPodTextStyle(
+									.headline
+								)
 							Text(
 								song.artist
 									+ " - "
 									+ song
 									.album
 							)
-							.font(.caption)
+							.iPodTextStyle(
+								.caption1
+							)
 							.foregroundColor(.gray)
 						}
 					}
@@ -188,6 +194,7 @@ struct PlaylistView: View {
 			}
 			.padding()
 		}
+		.iPodTextStyle(.body)
 	}
 }
 

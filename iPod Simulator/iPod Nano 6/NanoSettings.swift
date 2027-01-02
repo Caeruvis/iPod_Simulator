@@ -71,7 +71,7 @@ struct NanoSettings: View {
 						settings.finish.rawValue)
 					Text(
 						"iPod Nano · \(vm.source.rawValue)"
-					).font(.footnote).foregroundStyle(
+					).font(.iPod(12)).foregroundStyle(
 						.secondary
 					).padding(12)
 				}
